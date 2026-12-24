@@ -137,3 +137,48 @@ html.kb .modal .sheet textarea.t{min-height:58px}
 
 .backup{font-size:14px}
 .backup p{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+
+/* bottom tab bar (4 tabs) */
+body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,253,249,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+.tabbar .in{max-width:560px;margin:0 auto;display:flex}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 3px;color:#b08a70;font-size:11.5px;font-weight:700;border-radius:12px;text-decoration:none;-webkit-touch-callout:none}
+.tabbar a svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabbar a.on{color:var(--teal);background:var(--teal-l)}
+html.kb .tabbar{display:none}
+
+/* day switcher on 今天 */
+.daybar{display:flex;align-items:center;gap:8px;background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:8px;margin-bottom:12px}
+.daybar .db-btn{width:44px;height:44px;border-radius:14px;background:var(--teal-l);color:var(--teal-d);font-size:26px;line-height:1;flex:none}
+.daybar .db-btn[disabled]{opacity:.35}
+.daybar .db-mid{flex:1;min-width:0;text-align:center}
+.daybar .db-day{font-weight:800;font-size:17px;display:flex;justify-content:center;align-items:center;gap:6px}
+.daybar .db-today{background:var(--apr);color:#6a3d12;font-size:11.5px;border-radius:8px;padding:1px 6px}
+.daybar .db-date{font-size:13px;color:var(--muted)}
+.db-jump{text-align:center;margin:-4px 0 12px}
+.db-jump button{color:var(--teal-d);font-weight:700;font-size:13.5px;background:var(--teal-l);border-radius:14px;padding:4px 12px}
+
+/* trip switcher on 行程 */
+.tripswitch{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.tripswitch select{flex:1;min-width:0;height:42px;border:1.5px solid var(--line);background:var(--paper);border-radius:14px;padding:0 10px;font-size:15px;font-weight:700;color:var(--ink);outline:none}
+.tripswitch .btn{flex:none}
+
+/* 足迹 */
+.pills{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
+.pill{flex:1;height:38px;border-radius:19px;background:var(--paper);border:1.5px solid var(--line);color:var(--muted);font-weight:700;font-size:14px;white-space:nowrap;padding:0 8px}
+.pill.on{background:var(--teal);border-color:var(--teal);color:#fffaf3}
+.fp-day{margin-bottom:6px}
+.fp-hd{display:flex;align-items:center;gap:10px;width:100%;padding:6px 4px 8px;text-align:left}
+.fp-hd .num{background:var(--teal);color:#fffaf3;border-radius:12px;padding:3px 10px;font-weight:800;font-size:14px;white-space:nowrap}
+.fp-hd .dt{font-size:13px;color:var(--muted);flex:1}
+.fp-hd .chev{color:var(--coral);font-size:22px}
+.fp-spot{cursor:pointer}
+.fp-spot h3{margin:0;font-size:17px;font-weight:800}
+.fp-spot .note{margin:6px 0 0;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.fp-spot .fp-ph{margin-left:0}
+.fp-spot .tip{margin-left:0}
+.fp-name{font-weight:800;font-size:15.5px;margin-bottom:8px}
+.fp-photos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fp-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.fp-spot .tip b{display:block;margin-bottom:2px;letter-spacing:.04em}
+.fp-spot .fp-ph img{width:calc(50% - 4px);max-width:170px}
