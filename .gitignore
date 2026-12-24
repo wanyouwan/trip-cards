@@ -1,0 +1,5 @@
+shots/
+test*.mjs
+export-check.mjs
+make-icon.py
+*.log
