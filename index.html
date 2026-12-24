@@ -100,6 +100,8 @@ textarea.t{min-height:76px;resize:vertical}
 .padd{width:calc(50% - 5px);aspect-ratio:4/3;border-radius:14px;border:2px dashed #8fd0c4;background:var(--teal-l);color:var(--teal-d);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:13.5px}
 .padd span{font-size:28px;line-height:1;font-weight:400}
 .phint{font-size:12.5px;color:var(--muted);margin-top:6px}
+html.kb .modal .sheet .pgrid,html.kb .modal .sheet .phint,html.kb .modal .sheet label[for="sPhotos"],html.kb .modal .sheet .kb-hide{display:none}
+html.kb .modal .sheet textarea.t{min-height:58px}
 
 .footbar{display:flex;gap:8px;margin-top:6px}
 .footbar .btn{flex:1}
@@ -316,11 +318,19 @@ function toast(msg){
 function syncTop(){
   const t=$('#top'); if(t) document.documentElement.style.setProperty('--topH', Math.round(t.getBoundingClientRect().height)+'px');
 }
+function keyboardOpen(){
+  const vv=window.visualViewport;
+  if(!vv) return false;
+  const layout=document.documentElement.clientHeight||window.innerHeight;
+  return layout-vv.height>120;
+}
 function syncVV(){
   const vv=window.visualViewport;
   const h=vv?vv.height:window.innerHeight, top=vv?vv.offsetTop:0;
   document.documentElement.style.setProperty('--vvh', Math.round(h)+'px');
   document.documentElement.style.setProperty('--vvtop', Math.round(top)+'px');
+  const typing=document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.closest('.sheet');
+  document.documentElement.classList.toggle('kb', keyboardOpen() || !!typing);
   revealFocusedField();
 }
 function revealFocusedField(){
@@ -341,10 +351,9 @@ function revealFocusedField(){
 }
 document.addEventListener('focusin', e=>{
   if(!e.target || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-  setTimeout(revealFocusedField, 60);
-  setTimeout(revealFocusedField, 320);
-  setTimeout(revealFocusedField, 600);
+  [60,200,400,700,1000,1400].forEach(ms=>setTimeout(()=>{ syncVV(); revealFocusedField(); }, ms));
 });
+document.addEventListener('focusout', ()=>setTimeout(syncVV, 250));
 if(window.visualViewport){ visualViewport.addEventListener('resize',syncVV); visualViewport.addEventListener('scroll',syncVV); }
 window.addEventListener('resize',()=>{syncVV();syncTop();});
 window.addEventListener('orientationchange',()=>setTimeout(()=>{syncVV();syncTop();},200));
@@ -611,7 +620,7 @@ function spotForm(dayId,s){
   const newBlobs=new Map();
   const sh=sheet('<h2>'+(edit?'编辑景点':'添加景点')+'</h2>'+
     '<label class="f">景点名称</label><input class="t" id="sName" maxlength="40" placeholder="例如：清水寺" value="'+esc(edit?s.name:'')+'">'+
-    '<label class="f">照片（最多 2 张）</label><div class="pgrid" id="sPhotos"></div><div class="phint">手机照片会自动缩小保存，不用担心占空间。</div>'+
+    '<label class="f kb-hide">照片（最多 2 张）</label><div class="pgrid" id="sPhotos"></div><div class="phint">手机照片会自动缩小保存，不用担心占空间。</div>'+
     '<label class="f">简单记录（可不填）</label><textarea class="t" id="sNote" maxlength="300" placeholder="看到了什么、和谁一起、有什么感受">'+esc(edit?(s.note||''):'')+'</textarea>'+
     '<label class="f">旅行小贴士（可不填）</label><textarea class="t" id="sTip" maxlength="300" placeholder="例如：早上开门前去人少；门票要提前买">'+esc(edit?(s.tip||''):'')+'</textarea>'+
     '<div class="acts"><button class="btn ghost" id="sCancel">取消</button><button class="btn primary" id="sOk">保存</button></div>',false,true);
