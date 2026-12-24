@@ -193,15 +193,31 @@ async function idb(store,mode,fn){
 }
 const kvGet=k=>idb('kv','readonly',s=>s.get(k));
 const kvSet=(k,v)=>idb('kv','readwrite',s=>s.put(v,k));
-const photoGet=id=>idb('photos','readonly',s=>s.get(id));
-const photoPut=(id,blob)=>idb('photos','readwrite',s=>s.put(blob,id));
+async function photoGet(id){
+  const v=await idb('photos','readonly',s=>s.get(id));
+  if(!v) return null;
+  if(v instanceof Blob) return v;
+  if(v && v.buf) return new Blob([v.buf],{type:v.type||'image/jpeg'});
+  if(v instanceof ArrayBuffer) return new Blob([v],{type:'image/jpeg'});
+  return null;
+}
+async function photoPut(id,blob){
+  const buf=await blob.arrayBuffer();
+  return idb('photos','readwrite',s=>s.put({buf,type:blob.type||'image/jpeg'},id));
+}
 const photoDel=id=>idb('photos','readwrite',s=>s.delete(id));
 const photoAll=async()=>{
   const db=await openDB();
   return new Promise((res,rej)=>{
     const tx=db.transaction('photos','readonly'), s=tx.objectStore('photos');
     const keys=s.getAllKeys(), vals=s.getAll();
-    tx.oncomplete=()=>res(keys.result.map((k,i)=>[k,vals.result[i]]));
+    tx.oncomplete=()=>res(keys.result.map((k,i)=>{
+      const v=vals.result[i];
+      if(v instanceof Blob) return [k,v];
+      if(v && v.buf) return [k,new Blob([v.buf],{type:v.type||'image/jpeg'})];
+      if(v instanceof ArrayBuffer) return [k,new Blob([v],{type:'image/jpeg'})];
+      return [k,null];
+    }).filter(x=>x[1]));
     tx.onerror=()=>rej(tx.error);
   });
 };
@@ -215,18 +231,49 @@ async function photoClear(){
 */
 let D={trips:[],days:[],spots:[]};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-async function load(){
-  const d=await kvGet('data');
-  if(d&&Array.isArray(d.trips)) D={trips:d.trips||[],days:d.days||[],spots:d.spots||[]};
+const MIRROR='trip-cards-data';
+function readMirror(){
+  try{ const d=JSON.parse(localStorage.getItem(MIRROR)||'null'); if(d&&Array.isArray(d.trips)) return {trips:d.trips||[],days:d.days||[],spots:d.spots||[]}; }catch(e){}
+  return null;
 }
-async function save(){ await kvSet('data',JSON.parse(JSON.stringify(D))); }
+function writeMirror(){
+  try{ localStorage.setItem(MIRROR, JSON.stringify(D)); }catch(e){}
+}
+function useData(d){ D={trips:d.trips||[],days:d.days||[],spots:d.spots||[]}; }
+let loadFailed=false;
+async function load(){
+  loadFailed=false;
+  let d=null, idbOk=false;
+  try{ d=await kvGet('data'); idbOk=true; }catch(e){ console.error(e); dbp=null; try{ d=await kvGet('data'); idbOk=true; }catch(e2){ console.error(e2); } }
+  const mirror=readMirror();
+  if(idbOk && d && Array.isArray(d.trips) && d.trips.length){ useData(d); writeMirror(); return; }
+  if(mirror && mirror.trips.length){
+    useData(mirror);
+    if(idbOk){ try{ await kvSet('data',JSON.parse(JSON.stringify(D))); }catch(e){ console.error(e); } }
+    return;
+  }
+  if(idbOk && d && Array.isArray(d.trips)){ useData(d); return; }
+  if(!idbOk) loadFailed=true;
+}
+async function save(){
+  const plain=JSON.parse(JSON.stringify(D));
+  writeMirror();
+  try{ await kvSet('data',plain); }
+  catch(e){
+    console.error(e); dbp=null;
+    try{ await kvSet('data',plain); }
+    catch(e2){ console.error(e2); if(!readMirror()) throw e2; }
+  }
+}
 
 const urlCache=new Map();
 async function photoURL(id){
   if(urlCache.has(id)) return urlCache.get(id);
-  const b=await photoGet(id);
-  if(!b) return '';
-  const u=URL.createObjectURL(b); urlCache.set(id,u); return u;
+  try{
+    const b=await photoGet(id);
+    if(!b) return '';
+    const u=URL.createObjectURL(b); urlCache.set(id,u); return u;
+  }catch(e){ console.error(e); return ''; }
 }
 
 /* ---------- helpers ---------- */
@@ -342,7 +389,9 @@ async function renderHome(){
   const m=$('#main');
   const trips=[...D.trips].sort((a,b)=>(b.start||'').localeCompare(a.start||'')||b.created-a.created);
   let html='';
-  if(!trips.length){
+  if(loadFailed && !trips.length){
+    html='<div class="card empty"><div class="ico">🧳</div><p>这次没能读出已保存的记录。<br>记录多半还在，请关掉页面再打开一次。</p><button class="btn primary" id="btnRetry">重新读取</button></div>';
+  }else if(!trips.length){
     html='<div class="card empty"><div class="ico">🧳</div><p>还没有旅行记录。<br>新建一趟旅行，把每天去过的景点、照片和小贴士记下来，以后翻看就不会忘了。</p><button class="btn primary" id="btnNew">＋ 新建旅行</button></div>';
   }else{
     for(const t of trips){
@@ -357,6 +406,7 @@ async function renderHome(){
   }
   m.innerHTML=html;
   const nb=$('#btnNew'); if(nb) nb.onclick=()=>tripForm(null);
+  const rb=$('#btnRetry'); if(rb) rb.onclick=()=>location.reload();
   const bb=$('#btnBk'); if(bb) bb.onclick=()=>go('#/backup');
   m.querySelectorAll('[data-trip]').forEach(el=>el.onclick=()=>go('#/trip/'+el.dataset.trip));
 }
@@ -385,9 +435,9 @@ function tripForm(t){
       }else{
         D.days.push({id:uid(),tripId:trip.id,date:'',title:''});
       }
-      await save(); closeModal(); toastAfter('旅行已创建'); go('#/trip/'+trip.id);
+      try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; } closeModal(); toastAfter('旅行已创建'); go('#/trip/'+trip.id);
     }else{
-      t.name=name; t.start=start; t.end=end; await save(); closeModal(); toastAfter('已保存'); render();
+      t.name=name; t.start=start; t.end=end; try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; } closeModal(); toastAfter('已保存'); render();
     }
   };
 }
@@ -455,7 +505,7 @@ function dayForm(tripId,d){
     const date=$('#dDate').value, title=$('#dTitle').value.trim();
     if(edit){ d.date=date; d.title=title; }
     else D.days.push({id:uid(),tripId,date,title});
-    await save(); closeModal(); toastAfter('已保存'); render();
+    try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; } closeModal(); toastAfter('已保存'); render();
   };
 }
 
@@ -575,7 +625,7 @@ function spotForm(dayId,s){
     }else{
       D.spots.push({id:uid(),dayId,name,note,tip,photos:ids});
     }
-    await save(); closeModal(); toastAfter('已保存'); render();
+    try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; } closeModal(); toastAfter('已保存'); render();
   };
 }
 
@@ -712,7 +762,7 @@ async function exportBackup(){
   try{
     toast('正在打包…');
     const photos={};
-    for(const [k,b] of await photoAll()) photos[k]=await blobToDataURL(b);
+    for(const [k,b] of await photoAll()){ try{ photos[k]=await blobToDataURL(b); }catch(e){ console.error(e); } }
     const out={app:'trip-cards',version:1,exportedAt:new Date().toISOString(),data:D,photos};
     const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
     const name='旅行卡备份_'+todayStr()+'.json';
