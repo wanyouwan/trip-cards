@@ -182,3 +182,64 @@ html.kb .tabbar{display:none}
 .fp-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
 .fp-spot .tip b{display:block;margin-bottom:2px;letter-spacing:.04em}
 .fp-spot .fp-ph img{width:calc(50% - 4px);max-width:170px}
+
+/* no double-tap zoom; two-finger pinch zoom still works */
+html,body,button,a,input,textarea,select,label,.tabbar,.card,.pill,.tl-row,.day,.spot,.track,.viewer,img{touch-action:manipulation}
+
+/* trip list on 行程 */
+.triplist{background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:8px;margin-bottom:12px}
+.tl-hd{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px 8px}
+.tl-hd b{font-size:15px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.tl-rows{display:flex;flex-direction:column;gap:4px}
+.tl-row{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:8px 12px 8px 10px;border-radius:13px;background:#fff8f0;text-align:left;border:1.5px solid transparent}
+.tl-dot{width:8px;height:8px;border-radius:50%;background:#f0c9a0;flex:none}
+.tl-name{flex:1;min-width:0;font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-range{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.tl-now{flex:none;font-size:11px;font-weight:800;color:#8a5520;background:var(--apr);border-radius:8px;padding:1px 6px}
+.tl-row.on{background:var(--teal);border-color:var(--teal);box-shadow:0 4px 12px rgba(31,154,138,.22)}
+.tl-row.on .tl-dot{background:var(--apr)}
+.tl-row.on .tl-name{color:#fffaf3;font-weight:800}
+.tl-row.on .tl-range{color:rgba(255,250,243,.92)}
+.tl-row.on .tl-now{background:#fffaf3;color:var(--teal-d)}
+
+.triphead{background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:14px 14px 12px;margin-bottom:14px;border-left:5px solid var(--teal)}
+.th-name{font-family:var(--kai);font-size:23px;font-weight:700;letter-spacing:.04em;line-height:1.3;word-break:break-word}
+.th-meta{font-size:13px;color:var(--muted);margin-top:2px}
+.tripacts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}
+.tripacts .btn{padding:0 4px;min-width:0;font-size:13.5px;white-space:nowrap}
+
+/* 履迹 */
+.tk-bar{margin-bottom:10px}
+.tk-bar .btn{width:100%}
+.tk-pills{gap:6px}
+.tk-pills{gap:5px;overflow:visible}
+.tk-pills .pill{flex:1 1 0;min-width:0;padding:0 2px;font-size:13px}
+.tk-date{font-size:13.5px;font-weight:800;color:var(--teal-d);margin:4px 4px 8px;letter-spacing:.02em}
+.track{padding:13px 14px}
+.tk-hd{display:flex;align-items:flex-start;gap:8px}
+.tk-hd h3{margin:0;font-size:17px;font-weight:800;flex:1;word-break:break-word;line-height:1.4}
+.tk-cat{flex:none;font-size:12px;font-weight:800;border-radius:8px;padding:2px 8px;margin-top:2px;background:var(--teal-l);color:var(--teal-d)}
+.tk-cat.c-买票,.tk-cat.c-避坑{background:var(--apr-l);color:#a35a1e}
+.tk-cat.c-住宿{background:#fde6da;color:#b4542c}
+.tk-sec{margin-top:9px;background:#f4faf8;border-radius:12px;padding:7px 11px}
+.tk-sec b{display:block;font-size:12.5px;color:var(--teal-d);letter-spacing:.04em;margin-bottom:1px}
+.tk-sec.ticket{background:var(--apr-l)}
+.tk-sec.ticket b{color:#b8652a}
+.tk-sec div{font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.track .tk-ph{display:flex;gap:8px;margin:10px 0 0}
+.track .tk-ph img{width:calc(50% - 4px);max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.track .ops{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+.catpick{margin-bottom:0}
+.catpick .pill{height:36px}
+
+/* 一键文本 */
+.tx-sel{appearance:auto;-webkit-appearance:menulist}
+.tx-trip{font-size:13.5px;color:var(--muted);margin:-6px 0 10px}
+.tx-tabs{margin-bottom:10px}
+.tx-tabs .pill{font-size:13.5px}
+textarea.t.tx-prev{min-height:220px;max-height:46vh;height:40vh;font-size:14.5px;line-height:1.65;white-space:pre-wrap;background:#fffaf4;resize:none}
+.tx-html p{font-size:14.5px;color:var(--muted);margin:4px 0 10px}
+.tx-file{background:var(--teal-l);color:var(--teal-d);border-radius:12px;padding:10px 12px;font-weight:700;font-size:14.5px;word-break:break-all;margin-bottom:6px}
+
+select.t{width:100%;max-width:100%;border:1.5px solid var(--line);background:#fffaf4;border-radius:12px;padding:10px 12px;font-size:16px;outline:none;color:var(--ink)}
+select.t:focus{border-color:var(--teal)}

@@ -63,19 +63,22 @@ async function photoClear(){
 }
 
 /* ---------- state ----------
- data = { trips:[{id,name,start,end,created}], days:[{id,tripId,date,title}], spots:[{id,dayId,name,note,tip,photos:[pid]}] }
+ data = { trips:[{id,name,start,end,created}], days:[{id,tripId,date,title}], spots:[{id,dayId,name,note,tip,photos:[pid]}], tracks:[{id,tripId,date,title,category,transit,ticket,note,photos:[pid],created}] }
+ tracks is optional: older data without it is treated as [].
 */
-let D={trips:[],days:[],spots:[]};
+let D={trips:[],days:[],spots:[],tracks:[]};
+const TRACK_CATS=['交通','买票','住宿','避坑','其他'];
+function normTracks(a){ return Array.isArray(a)?a.filter(x=>x&&typeof x==='object').map(x=>({...x,photos:Array.isArray(x.photos)?x.photos:[],category:TRACK_CATS.includes(x.category)?x.category:(x.category||'其他')})):[] ; }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const MIRROR='trip-cards-data';
 function readMirror(){
-  try{ const d=JSON.parse(localStorage.getItem(MIRROR)||'null'); if(d&&Array.isArray(d.trips)) return {trips:d.trips||[],days:d.days||[],spots:d.spots||[]}; }catch(e){}
+  try{ const d=JSON.parse(localStorage.getItem(MIRROR)||'null'); if(d&&Array.isArray(d.trips)) return {trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks)}; }catch(e){}
   return null;
 }
 function writeMirror(){
   try{ localStorage.setItem(MIRROR, JSON.stringify(D)); }catch(e){}
 }
-function useData(d){ D={trips:d.trips||[],days:d.days||[],spots:d.spots||[]}; }
+function useData(d){ D={trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks)}; }
 let loadFailed=false;
 async function load(){
   loadFailed=false;
@@ -221,7 +224,7 @@ function sheet(html,center,lock){
 }
 
 /* ---------- pages & navigation ----------
- Four bottom tabs, each its own HTML page: 今天 index.html, 行程 trip.html, 足迹 footprints.html, 备份 backup.html.
+ Four bottom tabs, each its own HTML page: 今天 index.html, 行程 trip.html, 履迹 footprints.html, 备份 backup.html.
  day.html?id= and card.html?id= are sub-pages opened from a tab.
  Tab switches use location.replace, so they never add history entries.
  Forward moves into sub-pages use location.href and add exactly one entry.
@@ -236,13 +239,39 @@ const cardURL=id=>'card.html?id='+encodeURIComponent(id);
 function goTo(url){ location.href=url; }
 function fileOf(pathname){ const f=pathname.split('/').pop(); return f||'index.html'; }
 
-/* ---------- active trip (shared by 今天 / 行程 / 足迹) ---------- */
+/* ---------- active trip (shared by 今天 / 行程 / 履迹) ---------- */
 const ACTIVE_KEY='trip-cards-active-trip';
 function sortedTrips(){ return [...D.trips].sort((a,b)=>(b.start||'').localeCompare(a.start||'')||(b.created||0)-(a.created||0)); }
+function tripsByDate(){
+  return [...D.trips].sort((a,b)=>{
+    const as=a.start||a.end||'', bs=b.start||b.end||'';
+    if(as&&bs) return as.localeCompare(bs)||(a.created||0)-(b.created||0);
+    if(as) return -1; if(bs) return 1;
+    return (a.created||0)-(b.created||0);
+  });
+}
+function dotD(s){ return s?s.replace(/-/g,'.'):''; }
+/* compact range with year and no weekday: 2026.12.20 - 2027.01.06, 2026.05.01 - 05.05, 2026.12.24 */
+function shortRange(t){
+  let a=t.start||'', b=t.end||'';
+  if(!a&&!b) return '未填日期';
+  if(!a) a=b; if(!b) b=a;
+  if(a===b) return dotD(a);
+  if(a.slice(0,4)===b.slice(0,4)) return dotD(a)+' - '+dotD(b).slice(5);
+  return dotD(a)+' - '+dotD(b);
+}
 function defaultTrip(){
   const today=todayStr();
   const covering=D.trips.filter(t=>t.start && t.start<=today && today<=(t.end||t.start)).sort((a,b)=>(b.created||0)-(a.created||0));
-  return covering[0]||sortedTrips()[0]||null;
+  if(covering[0]) return covering[0];
+  // no trip contains today: pick the trip whose dates are nearest to today, so the current/most relevant trip shows by default
+  const dated=D.trips.filter(t=>t.start||t.end);
+  if(dated.length){
+    const t0=parseD(today).getTime(), DAY=86400000;
+    const dist=t=>{ const a=parseD(t.start||t.end).getTime(), b=parseD(t.end||t.start).getTime(); return t0<a?a-t0:(t0>b?t0-b:0); };
+    return dated.sort((x,y)=>dist(x)-dist(y)||(y.created||0)-(x.created||0))[0];
+  }
+  return sortedTrips()[0]||null;
 }
 function setActiveTrip(id){ try{ if(id) localStorage.setItem(ACTIVE_KEY,id); else localStorage.removeItem(ACTIVE_KEY); }catch(e){} }
 function activeTrip(){
@@ -281,7 +310,7 @@ function goBack(){
 const TABS=[
   ['today','index.html','今天','<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
   ['trip','trip.html','行程','<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3M8 18h6"/>'],
-  ['footprints','footprints.html','足迹','<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'],
+  ['footprints','footprints.html','履迹','<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18M10 13v2h4v-2"/>'],
   ['backup','backup.html','备份','<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>']
 ];
 function currentTab(){
@@ -455,7 +484,6 @@ function tripForm(t){
   };
 }
 
-/* ---------- trip ---------- */
 /* ---------- 行程 ---------- */
 async function renderTrip(){
   const t=activeTrip();
@@ -464,13 +492,23 @@ async function renderTrip(){
     $('#main').innerHTML=emptyTripsHTML(); bindEmptyTrips(); return;
   }
   const id=t.id;
-  setTop({title:'行程',sub:t.name+' · '+fmtRange(t),act:'编辑',onAct:()=>tripForm(t)});
+  setTop({title:'行程',sub:'我的旅行 · 共 '+D.trips.length+' 趟'});
   const ds=daysOf(id);
-  const trips=sortedTrips();
-  let html='<div class="tripswitch"><select id="tripSel" aria-label="选择旅行">'+trips.map(x=>'<option value="'+x.id+'"'+(x.id===id?' selected':'')+'>'+esc(x.name)+'（'+esc(fmtRange(x))+'）</option>').join('')+'</select><button class="btn warm sm" id="btnNewTrip">＋ 新建旅行</button></div>';
-  html+='<div class="sec-title"><h2>每天行程</h2><span class="n">'+ds.length+' 天 · '+D.spots.filter(s=>ds.some(d=>d.id===s.dayId)).length+' 个景点</span></div>';
+  const trips=tripsByDate();
+  const today=todayStr();
+  let html='<div class="triplist" id="tripList"><div class="tl-hd"><b>旅行列表</b><button class="btn warm sm" id="btnNewTrip">＋ 新建旅行</button></div><div class="tl-rows">';
+  for(const x of trips){
+    const on=x.id===id;
+    const cur=x.start && x.start<=today && today<=(x.end||x.start);
+    html+='<button class="tl-row'+(on?' on':'')+'" data-trip="'+x.id+'"'+(on?' aria-current="true"':'')+'><span class="tl-dot"></span><span class="tl-name">'+esc(x.name)+'</span>'+(cur?'<span class="tl-now">进行中</span>':'')+'<span class="tl-range">'+esc(shortRange(x))+'</span></button>';
+  }
+  html+='</div></div>';
+  const nSpots=D.spots.filter(s=>ds.some(d=>d.id===s.dayId)).length;
+  html+='<div class="triphead"><div class="th-name">'+esc(t.name)+'</div><div class="th-meta">'+esc(shortRange(t))+' · '+ds.length+' 天 · '+nSpots+' 个景点</div>'+
+    '<div class="tripacts"><button class="btn ghost sm" id="btnEditTrip">编辑旅行</button><button class="btn ghost sm" id="btnText">一键文本</button><button class="btn warm sm" id="btnAddDay">＋ 添加一天</button><button class="btn danger sm" id="btnDelTrip">删除旅行</button></div></div>';
+  html+='<div class="sec-title"><h2>每天行程</h2><span class="n">'+ds.length+' 天</span></div>';
   if(!ds.length){
-    html+='<div class="card empty"><div class="ico">📅</div><p>这趟旅行还没有哪一天。<br>点下面的按钮加上第一天。</p></div>';
+    html+='<div class="card empty"><div class="ico">📅</div><p>这趟旅行还没有哪一天。<br>点上面的「添加一天」加上第一天。</p></div>';
   }
   for(let i=0;i<ds.length;i++){
     const d=ds[i], ss=spotsOf(d.id);
@@ -483,12 +521,13 @@ async function renderTrip(){
       '<div class="names">'+(ss.length?ss.map(s=>esc(s.name)).join('、'):'<span class="none">还没记录景点，点进来添加</span>')+'</div>'+
       (th?'<div class="thumbs">'+th+'</div>':'')+'</div>';
   }
-  html+='<button class="btn warm block" id="btnAddDay">＋ 加一天</button>';
-  html+='<div style="margin-top:18px;text-align:center"><button class="btn danger sm" id="btnDelTrip">删除这趟旅行</button></div>';
+  if(ds.length) html+='<button class="btn warm block" id="btnAddDay2">＋ 添加一天</button>';
   $('#main').innerHTML=html;
   const m=$('#main');
-  $('#tripSel').onchange=e=>{ setActiveTrip(e.target.value); todayViewId=null; render(); window.scrollTo(0,0); };
+  m.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{ if(b.dataset.trip===id) return; setActiveTrip(b.dataset.trip); todayViewId=null; render(); });
   $('#btnNewTrip').onclick=()=>tripForm(null);
+  $('#btnEditTrip').onclick=()=>tripForm(t);
+  $('#btnText').onclick=()=>textExportSheet(id);
   m.querySelectorAll('[data-day]').forEach(el=>el.onclick=e=>{ if(e.target.closest('button')) return; goTo(dayURL(el.dataset.day)); });
   m.querySelectorAll('[data-editday]').forEach(b=>b.onclick=()=>dayForm(id,dayOf(b.dataset.editday)));
   m.querySelectorAll('[data-delday]').forEach(b=>b.onclick=async()=>{
@@ -498,10 +537,13 @@ async function renderTrip(){
     await deleteDay(d.id); await save(); toastAfter('已删除'); render();
   });
   $('#btnAddDay').onclick=()=>dayForm(id,null);
+  const ad2=$('#btnAddDay2'); if(ad2) ad2.onclick=()=>dayForm(id,null);
   $('#btnDelTrip').onclick=async()=>{
-    const ok=await confirmBox('删除「'+t.name+'」？','这趟旅行的所有天数、景点和照片都会一起删除，删了不能恢复。');
+    const nt=tracksOf(id).length;
+    const ok=await confirmBox('删除「'+t.name+'」？','这趟旅行的所有天数、景点、照片'+(nt?'和 '+nt+' 条履迹':'')+'都会一起删除，删了不能恢复。');
     if(!ok) return;
     for(const d of daysOf(id)) await deleteDay(d.id);
+    for(const k of tracksOf(id)) await deleteTrack(k.id);
     D.trips=D.trips.filter(x=>x.id!==id);
     setActiveTrip(null); todayViewId=null;
     await save(); toastAfter('已删除');
@@ -741,54 +783,126 @@ async function exportCard(d){
   $('#xClose').onclick=()=>{ closeModal(); setTimeout(()=>URL.revokeObjectURL(url),1000); };
 }
 
-/* ---------- 足迹 ---------- */
-let fpFilter='all';
+/* ---------- 履迹 ---------- */
+const trackOf=id=>D.tracks.find(k=>k.id===id);
+function tracksOf(tripId){ return D.tracks.filter(k=>k.tripId===tripId).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')||(a.created||0)-(b.created||0)); }
+async function deleteTrack(trackId){
+  const k=trackOf(trackId); if(!k) return;
+  for(const p of (k.photos||[])){ await photoDel(p); if(urlCache.has(p)){URL.revokeObjectURL(urlCache.get(p)); urlCache.delete(p);} }
+  D.tracks=D.tracks.filter(x=>x.id!==trackId);
+}
+function defaultTrackDate(t){
+  const today=todayStr();
+  const a=t.start||'', b=t.end||t.start||'';
+  if(a && a<=today && today<=b) return today;
+  const ds=daysOf(t.id).filter(d=>d.date);
+  if(ds.length){
+    const t0=parseD(today).getTime(); let best=ds[0], bd=Infinity;
+    for(const d of ds){ const diff=Math.abs(parseD(d.date).getTime()-t0); if(diff<bd){ bd=diff; best=d; } }
+    return best.date;
+  }
+  if(a||b){
+    const cands=[a,b].filter(Boolean).sort((x,y)=>Math.abs(parseD(x)-parseD(today))-Math.abs(parseD(y)-parseD(today)));
+    return cands[0];
+  }
+  return '';
+}
+function trackDateLabel(k){ if(!k.date) return '日期未填'; const d=parseD(k.date); return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0'); }
+let tkFilter='全部';
 async function renderFootprints(){
   const t=activeTrip();
   const m=$('#main');
   if(!t){
-    setTop({title:'足迹',sub:'走过的地方'});
-    m.innerHTML=emptyTripsHTML(); bindEmptyTrips(); return;
+    setTop({title:'履迹',sub:'怎么坐车、怎么买票'});
+    if(loadFailed){ m.innerHTML=emptyTripsHTML(); bindEmptyTrips(); return; }
+    m.innerHTML='<div class="card empty"><div class="ico">🎫</div><p>还没有旅行。<br>先到「行程」里新建一趟旅行，再来记下怎么坐车、怎么买票。</p><button class="btn primary" id="btnGoTrip">去行程新建旅行</button></div>';
+    $('#btnGoTrip').onclick=()=>location.replace('trip.html');
+    return;
   }
-  const ds=daysOf(t.id);
-  const all=ds.flatMap(d=>spotsOf(d.id));
-  const nTips=all.filter(s=>s.tip).length, nPics=all.reduce((n,s)=>n+(s.photos||[]).length,0);
-  setTop({title:'足迹',sub:t.name+' · '+all.length+' 个景点 · '+nPics+' 张照片'});
-  let html='<div class="pills"><button class="pill'+(fpFilter==='all'?' on':'')+'" data-fp="all">全部景点 '+all.length+'</button>'+
-    '<button class="pill'+(fpFilter==='tips'?' on':'')+'" data-fp="tips">小贴士 '+nTips+'</button>'+
-    '<button class="pill'+(fpFilter==='photos'?' on':'')+'" data-fp="photos">照片 '+nPics+'</button></div>';
-  let shown=0;
-  for(const d of ds){
-    let ss=spotsOf(d.id);
-    if(fpFilter==='tips') ss=ss.filter(s=>s.tip);
-    if(fpFilter==='photos') ss=ss.filter(s=>(s.photos||[]).length);
-    if(!ss.length) continue;
-    shown+=ss.length;
-    html+='<div class="fp-day"><button class="fp-hd" data-goday="'+d.id+'"><span class="num">'+esc(dayLabel(d))+'</span><span class="dt">'+(d.date?esc(fmtD(d.date)):'日期未填')+'</span><span class="chev">›</span></button>';
-    for(const s of ss){
-      if(fpFilter==='photos'){
-        let ph='';
-        for(const p of s.photos){ const u=await photoURL(p); if(u) ph+='<img src="'+u+'" data-view="'+p+'" alt="">'; }
-        html+='<div class="card fp-spot"><div class="fp-name" data-goday="'+d.id+'">'+esc(s.name)+'</div><div class="fp-photos">'+ph+'</div></div>';
-        continue;
-      }
-      let ph='';
-      if(fpFilter==='all') for(const p of (s.photos||[])){ const u=await photoURL(p); if(u) ph+='<img src="'+u+'" data-view="'+p+'" alt="">'; }
-      html+='<div class="card fp-spot" data-goday="'+d.id+'"><h3>'+esc(s.name)+'</h3>'+
-        (fpFilter==='all'&&s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
-        (ph?'<div class="photos fp-ph">'+ph+'</div>':'')+
-        (s.tip?'<div class="tip"><b>旅行小贴士</b>'+esc(s.tip)+'</div>':'')+'</div>';
-    }
-    html+='</div>';
+  const all=tracksOf(t.id);
+  setTop({title:'履迹',sub:t.name+' · '+all.length+' 条记录'});
+  const list=tkFilter==='全部'?all:all.filter(k=>(k.category||'其他')===tkFilter);
+  let html='<div class="tk-bar"><button class="btn warm" id="btnAddTrack">＋ 记一条履迹</button></div>';
+  html+='<div class="pills tk-pills"><button class="pill'+(tkFilter==='全部'?' on':'')+'" data-tk="全部">全部 '+all.length+'</button>'+
+    TRACK_CATS.map(c=>'<button class="pill'+(tkFilter===c?' on':'')+'" data-tk="'+c+'">'+c+' '+all.filter(k=>(k.category||'其他')===c).length+'</button>').join('')+'</div>';
+  if(!list.length){
+    html+='<div class="card empty"><div class="ico">🎫</div><p>'+(all.length?'这个分类下还没有记录。':'这趟旅行还没有履迹。<br>把怎么坐车、怎么买票、住哪里和踩过的坑记下来，下次出发前翻一翻。')+'</p></div>';
   }
-  if(!shown){
-    const msg=fpFilter==='tips'?'这趟旅行还没有写小贴士。':fpFilter==='photos'?'这趟旅行还没有照片。':'这趟旅行还没有记录景点。<br>到「今天」或「行程」里添加。';
-    html+='<div class="card empty"><div class="ico">👣</div><p>'+msg+'</p></div>';
+  let lastDate=null;
+  for(const k of list){
+    const dk=k.date||'';
+    if(dk!==lastDate){ html+='<div class="tk-date">'+esc(trackDateLabel(k))+'</div>'; lastDate=dk; }
+    let ph='';
+    for(const p of (k.photos||[])){ const u=await photoURL(p); if(u) ph+='<img src="'+u+'" data-view="'+p+'" alt="">'; }
+    const sec=(lab,val,cls)=>val?'<div class="tk-sec'+(cls?' '+cls:'')+'"><b>'+lab+'</b><div>'+esc(val)+'</div></div>':'';
+    html+='<div class="card track" data-track="'+k.id+'"><div class="tk-hd"><span class="tk-cat c-'+esc(k.category||'其他')+'">'+esc(k.category||'其他')+'</span><h3>'+esc(k.title||'（未填标题）')+'</h3></div>'+
+      sec('怎么坐车',k.transit)+sec('怎么买票',k.ticket,'ticket')+sec('备注',k.note)+
+      (ph?'<div class="photos tk-ph">'+ph+'</div>':'')+
+      '<div class="ops"><button class="btn ghost sm" data-edittk="'+k.id+'">编辑</button><button class="btn danger sm" data-deltk="'+k.id+'">删除</button></div></div>';
   }
   m.innerHTML=html;
-  m.querySelectorAll('[data-fp]').forEach(b=>b.onclick=()=>{ fpFilter=b.dataset.fp; render(); });
+  $('#btnAddTrack').onclick=()=>trackForm(t.id,null);
+  m.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{ tkFilter=b.dataset.tk; render(); });
   m.querySelectorAll('[data-view]').forEach(img=>img.onclick=e=>{ e.stopPropagation(); viewPhoto(img.dataset.view); });
-  m.querySelectorAll('[data-goday]').forEach(el=>el.onclick=()=>goTo(dayURL(el.dataset.goday)));
+  m.querySelectorAll('[data-edittk]').forEach(b=>b.onclick=()=>trackForm(t.id,trackOf(b.dataset.edittk)));
+  m.querySelectorAll('[data-deltk]').forEach(b=>b.onclick=async()=>{
+    const k=trackOf(b.dataset.deltk);
+    const ok=await confirmBox('删除这条履迹？','「'+(k.title||'未填标题')+'」的内容和照片都会一起删除，删了不能恢复。');
+    if(!ok) return;
+    await deleteTrack(k.id); await save(); toastAfter('已删除'); render();
+  });
+}
+
+function trackForm(tripId,k){
+  const edit=!!k, t=tripOf(tripId);
+  const work=(edit?(k.photos||[]):[]).map(pid=>({pid,isNew:false}));
+  let cat=edit?(TRACK_CATS.includes(k.category)?k.category:'其他'):'交通';
+  const defDate=edit?(k.date||''):defaultTrackDate(t);
+  sheet('<h2>'+(edit?'编辑履迹':'记一条履迹')+'</h2>'+
+    '<label class="f">日期</label><input class="t" type="date" id="kDate" value="'+esc(defDate)+'">'+
+    '<label class="f">标题或路段</label><input class="t" id="kTitle" maxlength="40" placeholder="例如：京都站到清水五条" value="'+esc(edit?(k.title||''):'')+'">'+
+    '<label class="f">分类</label><div class="pills catpick" id="kCats">'+TRACK_CATS.map(c=>'<button type="button" class="pill'+(c===cat?' on':'')+'" data-cat="'+c+'">'+c+'</button>').join('')+'</div>'+
+    '<label class="f">怎么坐车</label><textarea class="t" id="kTransit" maxlength="500" placeholder="路线、换乘、从哪个出口出、大概多久">'+esc(edit?(k.transit||''):'')+'</textarea>'+
+    '<label class="f">怎么买票</label><textarea class="t" id="kTicket" maxlength="500" placeholder="官网还是窗口买、票价多少、要不要另外买基础票">'+esc(edit?(k.ticket||''):'')+'</textarea>'+
+    '<label class="f">其他经验或避坑</label><textarea class="t" id="kNote" maxlength="500" placeholder="下次要注意什么">'+esc(edit?(k.note||''):'')+'</textarea>'+
+    '<label class="f kb-hide">照片（可不加，最多 2 张）</label><div class="pgrid" id="kPhotos"></div><div class="phint">例如车票、站台指示牌、入口的照片。</div>'+
+    '<div class="acts"><button class="btn ghost" id="kCancel">取消</button><button class="btn primary" id="kOk">保存</button></div>',false,true);
+  const cats=$('#kCats');
+  cats.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ cat=b.dataset.cat; cats.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b)); });
+  async function drawPhotos(){
+    const g=$('#kPhotos'); if(!g) return;
+    let h='';
+    for(let i=0;i<work.length;i++){
+      const w=work[i];
+      const u=w.isNew?w.url:await photoURL(w.pid);
+      h+='<div class="pslot"><img src="'+u+'" alt=""><div class="pb"><button data-rep="'+i+'">更换</button><button data-rm="'+i+'">移除</button></div></div>';
+    }
+    if(work.length<2) h+='<button class="padd" id="kAdd"><span>＋</span>添加照片</button>';
+    g.innerHTML=h;
+    const add=$('#kAdd'); if(add) add.onclick=async()=>{ const o=await pickPhoto(); if(!o) return; if(work.length>=2) return; work.push({isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}); drawPhotos(); };
+    g.querySelectorAll('[data-rep]').forEach(b=>b.onclick=async()=>{ const i=+b.dataset.rep; const o=await pickPhoto(); if(!o) return; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work[i]={isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}; drawPhotos(); });
+    g.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.rm; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work.splice(i,1); drawPhotos(); });
+  }
+  drawPhotos();
+  $('#kCancel').onclick=closeModal;
+  $('#kOk').onclick=async()=>{
+    if(photoBusy){ toast('照片还在处理，请稍等一下再保存'); return; }
+    const title=$('#kTitle').value.trim(), date=$('#kDate').value;
+    const transit=$('#kTransit').value.trim(), ticket=$('#kTicket').value.trim(), note=$('#kNote').value.trim();
+    if(!title && !transit && !ticket && !note){ toast('请至少填写标题或一项内容'); return; }
+    const ids=[];
+    for(const w of work.slice(0,2)){
+      if(w.isNew){ const pid=uid(); await photoPut(pid,w.blob); ids.push(pid); }
+      else ids.push(w.pid);
+    }
+    if(edit){
+      for(const p of (k.photos||[])) if(!ids.includes(p)){ await photoDel(p); if(urlCache.has(p)){URL.revokeObjectURL(urlCache.get(p)); urlCache.delete(p);} }
+      Object.assign(k,{title,date,category:cat,transit,ticket,note,photos:ids});
+    }else{
+      D.tracks.push({id:uid(),tripId,date,title,category:cat,transit,ticket,note,photos:ids,created:Date.now()});
+    }
+    try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; } closeModal(); toastAfter('已保存'); render();
+  };
 }
 
 /* ---------- backup ---------- */
@@ -798,15 +912,20 @@ async function renderBackup(){
   setTop({title:'备份与恢复',sub:'导出保存，或从备份文件恢复'});
   const n=(await photoAll()).length;
   const spots=D.spots.length;
-  $('#main').innerHTML='<div class="card backup"><h2 style="margin:0 0 8px;font-size:18px">导出备份</h2>'+
-    '<p>把所有旅行、天数、景点、小贴士和照片打包成一个文件保存。换手机或清理浏览器之前，记得先导出。</p>'+
-    '<p>现在有 '+D.trips.length+' 趟旅行、'+spots+' 个景点、'+n+' 张照片。</p>'+
+  $('#main').innerHTML='<div class="card backup"><h2 style="margin:0 0 8px;font-size:18px">一键文本</h2>'+
+    '<p>把一趟旅行按日期整理成一篇完整的文字记录，包含每天的景点、感悟、小贴士和履迹。可以只导出文字，也可以导出带照片的图文页。</p>'+
+    (D.trips.length?'<label class="f" for="txTrip">选择旅行</label><select class="t tx-sel" id="txTrip">'+tripsByDate().map(x=>'<option value="'+x.id+'"'+(activeTrip()&&x.id===activeTrip().id?' selected':'')+'>'+esc(x.name)+'（'+esc(shortRange(x))+'）</option>').join('')+'</select><button class="btn primary block" id="btnText" style="margin-top:10px">一键文本</button>':'<p style="margin:0">还没有旅行，新建旅行后就能导出。</p>')+
+    '</div>'+
+    '<div class="card backup"><h2 style="margin:0 0 8px;font-size:18px">导出备份</h2>'+
+    '<p>把所有旅行、天数、景点、小贴士、履迹和照片打包成一个文件保存。换手机或清理浏览器之前，记得先导出。</p>'+
+    '<p>现在有 '+D.trips.length+' 趟旅行、'+spots+' 个景点、'+D.tracks.length+' 条履迹、'+n+' 张照片。</p>'+
     '<button class="btn primary block" id="btnExp">导出备份文件</button></div>'+
     '<div class="card backup"><h2 style="margin:0 0 8px;font-size:18px">导入备份</h2>'+
     '<p>选择以前导出的备份文件。可以合并到现有记录里，也可以替换现有记录。</p>'+
     '<button class="btn warm block" id="btnImp">选择备份文件</button></div>'+
     '<div class="card backup"><p style="margin:0">记录和照片只存在这台设备的浏览器里，不会上传到任何地方。删除浏览器数据或卸载主屏幕图标前，请先导出备份。</p></div>';
   $('#btnExp').onclick=exportBackup;
+  const bt=$('#btnText'); if(bt) bt.onclick=()=>textExportSheet($('#txTrip').value);
   $('#btnImp').onclick=()=>$('#fileImport').click();
 }
 async function exportBackup(){
@@ -836,7 +955,7 @@ $('#fileImport').onchange=async e=>{
 };
 function importChoice(obj){
   const pc=obj.photos?Object.keys(obj.photos).length:0;
-  sheet('<h2>导入备份</h2><p>文件里有 '+obj.data.trips.length+' 趟旅行、'+(obj.data.spots||[]).length+' 个景点、'+pc+' 张照片。</p>'+
+  sheet('<h2>导入备份</h2><p>文件里有 '+obj.data.trips.length+' 趟旅行、'+(obj.data.spots||[]).length+' 个景点、'+(Array.isArray(obj.data.tracks)?obj.data.tracks.length:0)+' 条履迹、'+pc+' 张照片。</p>'+
     '<button class="choice" id="impMerge"><b>合并到现有记录</b><small>现有记录保留，文件里的旅行会加进来</small></button>'+
     '<button class="choice" id="impReplace"><b>替换现有记录</b><small>先清空现在的全部记录，再放入文件里的内容</small></button>'+
     '<div class="acts"><button class="btn ghost" id="impCancel">取消</button></div>');
@@ -852,8 +971,9 @@ async function doImport(obj,mode){
     const src=obj.data, photos=obj.photos||{};
     if(mode==='replace'){
       await photoClear(); for(const u of urlCache.values()) URL.revokeObjectURL(u); urlCache.clear();
-      D={trips:[],days:[],spots:[]};
+      D={trips:[],days:[],spots:[],tracks:[]};
     }
+    if(!Array.isArray(D.tracks)) D.tracks=[];
     const tripMap={}, dayMap={}, phMap={};
     for(const t of src.trips||[]){
       const nt={...t};
@@ -876,8 +996,149 @@ async function doImport(obj,mode){
       }
       D.spots.push(ns);
     }
+    for(const k of normTracks(src.tracks)){
+      if(!tripMap[k.tripId]) continue;
+      const nk={...k,tripId:tripMap[k.tripId],photos:[]};
+      if(trackOf(nk.id)) nk.id=uid();
+      for(const p of (k.photos||[]).slice(0,2)){
+        if(!photos[p]) continue;
+        const np=uid(); await photoPut(np,await dataURLToBlob(photos[p])); nk.photos.push(np);
+      }
+      D.tracks.push(nk);
+    }
     await save(); closeModal(); toastAfter('导入完成'); location.replace(HOME);
   }catch(e){ console.error(e); toast('导入失败：'+e.message); }
+}
+
+
+/* ---------- 一键文本 ---------- */
+function mdD(s){ return s?s.slice(5):''; }
+function buildTripText(tripId){
+  const t=tripOf(tripId); if(!t) return {text:'',blocks:[],undatedTracks:[]};
+  const days=daysOf(tripId), tracks=tracksOf(tripId);
+  const dates=[...new Set([...days.map(d=>d.date||''),...tracks.map(k=>k.date||'')])].filter(Boolean).sort();
+  const dayBlocks=[];
+  const spotLines=(d)=>{
+    const lines=[];
+    for(const sp of spotsOf(d.id)){
+      const it={kind:'spot',text:'去了'+sp.name+'。'+(sp.note?String(sp.note).trim():''),photos:(sp.photos||[]).slice(),name:sp.name,note:sp.note||'',tip:sp.tip||''};
+      if(sp.tip) it.tipText='小贴士：'+String(sp.tip).trim();
+      lines.push(it);
+    }
+    return lines;
+  };
+  const trackLine=(k)=>({kind:'track',k,photos:(k.photos||[]).slice()});
+  for(const dt of dates){
+    const items=[];
+    for(const d of days.filter(x=>x.date===dt)) items.push(...spotLines(d));
+    for(const k of tracks.filter(x=>x.date===dt)) items.push(trackLine(k));
+    dayBlocks.push({label:mdD(dt),date:dt,items});
+  }
+  for(const d of days.filter(d=>!d.date && spotsOf(d.id).length)) dayBlocks.push({label:dayLabel(d)+'（日期未填）',date:'',items:spotLines(d)});
+  const undatedTracks=tracks.filter(k=>!k.date);
+  const paras=b=>{
+    const ps=[];
+    for(const it of b.items){
+      if(it.kind==='spot'){ let p=it.text; if(it.tipText) p+='\n'+it.tipText; ps.push(p); }
+      else{
+        const k=it.k; const ls=[];
+        ls.push((k.category&&k.category!=='其他'?'【'+k.category+'】':'')+(k.title||'履迹'));
+        if(k.transit) ls.push('怎么坐车：'+String(k.transit).trim());
+        if(k.ticket) ls.push('怎么买票：'+String(k.ticket).trim());
+        if(k.note) ls.push('备注：'+String(k.note).trim());
+        ps.push(ls.join('\n'));
+      }
+    }
+    return ps;
+  };
+  const chunks=[t.name+(t.start||t.end?'（'+shortRange(t)+'）':'')];
+  for(const b of dayBlocks){ const ps=paras(b); chunks.push(b.label+(ps.length?'\n'+ps.join('\n\n'):'\n这一天没有记录。')); }
+  if(undatedTracks.length){ chunks.push('没填日期的履迹\n'+paras({items:undatedTracks.map(trackLine)}).join('\n\n')); }
+  if(!dayBlocks.length && !undatedTracks.length) chunks.push('这趟旅行还没有记录。');
+  return {text:chunks.join('\n\n'),title:t.name,blocks:dayBlocks,undatedTracks};
+}
+function safeFileName(s){ return String(s||'旅行').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,40)||'旅行'; }
+async function shareOrDownload(blob,name,doneMsg){
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file],title:name}); toast('已打开分享'); return 'share'; }catch(e){ if(e&&e.name==='AbortError') return 'abort'; }
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  toast(doneMsg); return 'download';
+}
+async function buildTripHTML(tripId){
+  const r=buildTripText(tripId); const t=tripOf(tripId);
+  const img=async pid=>{ try{ const b=await photoGet(pid); return b?await blobToDataURL(b):''; }catch(e){ console.error(e); return ''; } };
+  const photosHTML=async ids=>{ let h=''; for(const p of ids){ const u=await img(p); if(u) h+='<img src="'+u+'" alt="" loading="lazy">'; } return h?'<div class="ph">'+h+'</div>':''; };
+  const ml=s=>esc(s).replace(/\n/g,'<br>');
+  const renderItems=async items=>{
+    let h='';
+    for(const it of items){
+      if(it.kind==='spot'){
+        h+='<section class="it"><h3>'+esc(it.name)+'</h3>'+(it.note?'<p>'+ml(it.note)+'</p>':'')+await photosHTML(it.photos)+(it.tip?'<div class="tip"><b>旅行小贴士</b>'+ml(it.tip)+'</div>':'')+'</section>';
+      }else{
+        const k=it.k;
+        h+='<section class="it tk"><div class="cat">'+esc(k.category||'其他')+'</div><h3>'+esc(k.title||'履迹')+'</h3>'+
+          (k.transit?'<div class="sec"><b>怎么坐车</b><p>'+ml(k.transit)+'</p></div>':'')+
+          (k.ticket?'<div class="sec ticket"><b>怎么买票</b><p>'+ml(k.ticket)+'</p></div>':'')+
+          (k.note?'<div class="sec"><b>备注</b><p>'+ml(k.note)+'</p></div>':'')+await photosHTML(it.photos)+'</section>';
+      }
+    }
+    return h;
+  };
+  let body='';
+  for(const b of r.blocks){
+    body+='<div class="day"><div class="dh">'+esc(b.label)+'</div>'+(b.items.length?await renderItems(b.items):'<p class="none">这一天没有记录。</p>')+'</div>';
+  }
+  if(r.undatedTracks.length) body+='<div class="day"><div class="dh">没填日期的履迹</div>'+await renderItems(r.undatedTracks.map(k=>({kind:'track',k,photos:(k.photos||[]).slice()})))+'</div>';
+  if(!r.blocks.length && !r.undatedTracks.length) body+='<p class="none">这趟旅行还没有记录。</p>';
+  return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>'+esc(t.name)+' · 图文记录</title>\n<style>\n'+
+    'body{margin:0;background:#fff6ec;color:#4a2f22;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%}\n'+
+    '.wrap{max-width:640px;margin:0 auto;padding:0 16px 40px}\n'+
+    'header{background:#1f9a8a;color:#fffaf3;padding:28px 20px 22px;border-radius:0 0 22px 22px;margin:0 -16px 18px}\n'+
+    'header h1{margin:0;font-size:26px;letter-spacing:.04em}header .r{font-size:14px;opacity:.95;margin-top:4px}\n'+
+    '.day{margin-bottom:18px}.dh{display:inline-block;background:#ffc98a;color:#6a3d12;font-weight:800;border-radius:12px;padding:3px 12px;margin:0 0 8px 2px;font-size:17px}\n'+
+    '.it{background:#fffdf9;border-radius:18px;padding:14px 16px;margin-bottom:10px;box-shadow:0 1px 2px rgba(170,110,60,.07),0 6px 18px rgba(170,110,60,.10)}\n'+
+    '.it h3{margin:0 0 4px;font-size:18px}.it p{margin:4px 0;word-break:break-word}\n'+
+    '.ph{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ph img{width:calc(50% - 4px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}\n'+
+    '.tip{margin-top:10px;background:#fff0dc;border-radius:12px;padding:8px 11px;font-size:14.5px}.tip b{display:block;color:#b8652a;font-size:12.5px}\n'+
+    '.tk{border-left:4px solid #1f9a8a}.cat{display:inline-block;background:#dcf3ee;color:#157a6d;font-size:12px;font-weight:700;border-radius:8px;padding:1px 8px;margin-bottom:4px}\n'+
+    '.sec{margin-top:8px}.sec b{display:block;font-size:12.5px;color:#157a6d}.sec.ticket b{color:#b8652a}.sec p{margin:0}\n'+
+    '.none{color:#9a6f55}.foot{text-align:center;color:#9a6f55;font-size:12.5px;margin-top:24px}\n'+
+    '</style>\n</head>\n<body>\n<div class="wrap">\n<header><h1>'+esc(t.name)+'</h1><div class="r">'+esc(shortRange(t))+'</div></header>\n'+body+'\n<div class="foot">旅行卡 · 图文记录</div>\n</div>\n</body>\n</html>\n';
+}
+function textExportSheet(tripId){
+  const t=tripOf(tripId); if(!t){ toast('请先选择一趟旅行'); return; }
+  let mode='text';
+  const draw=()=>{
+    const r=buildTripText(tripId);
+    sheet('<h2>一键文本</h2><div class="tx-trip">'+esc(t.name)+' · '+esc(shortRange(t))+'</div>'+
+      '<div class="pills tx-tabs"><button class="pill'+(mode==='text'?' on':'')+'" data-txm="text">不带照片（纯文本）</button><button class="pill'+(mode==='html'?' on':'')+'" data-txm="html">带照片（图文页）</button></div>'+
+      (mode==='text'
+        ? '<textarea class="t tx-prev" id="txPrev" readonly>'+esc(r.text)+'</textarea><div class="phint">按日期整理，包含每天的景点、感悟、小贴士和履迹。</div><div class="acts"><button class="btn ghost" id="txClose">关闭</button><button class="btn warm" id="txDl">下载 TXT</button><button class="btn primary" id="txCopy">一键复制</button></div>'
+        : '<div class="tx-html"><p>生成一个单独的网页文件，文字和照片都在里面。存到手机或电脑后，不联网也能直接打开看。</p><div class="tx-file">'+esc(safeFileName(t.name))+'-图文记录.html</div></div><div class="acts"><button class="btn ghost" id="txClose">关闭</button><button class="btn primary" id="txHtml">生成图文页</button></div>'),false,false);
+    document.querySelectorAll('[data-txm]').forEach(b=>b.onclick=()=>{ mode=b.dataset.txm; draw(); });
+    $('#txClose').onclick=closeModal;
+    const cp=$('#txCopy'); if(cp) cp.onclick=async()=>{
+      const txt=r.text; let ok=false;
+      try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(txt); ok=true; } }catch(e){}
+      if(!ok){
+        const ta=$('#txPrev');
+        try{ ta.focus(); ta.select(); ta.setSelectionRange(0,txt.length); ok=document.execCommand('copy'); }catch(e){}
+      }
+      if(!ok){
+        try{ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); ok=document.execCommand('copy'); ta.remove(); }catch(e){}
+      }
+      toast(ok?'已复制全文':'没能自动复制，请长按上面的文字全选后复制');
+    };
+    const dl=$('#txDl'); if(dl) dl.onclick=()=>shareOrDownload(new Blob([r.text],{type:'text/plain;charset=utf-8'}),safeFileName(t.name)+'-旅行记录.txt','文本已下载').catch(e=>{console.error(e);toast('下载失败');});
+    const hb=$('#txHtml'); if(hb) hb.onclick=async()=>{
+      try{ toast('正在生成图文页…'); const h=await buildTripHTML(tripId); await shareOrDownload(new Blob([h],{type:'text/html;charset=utf-8'}),safeFileName(t.name)+'-图文记录.html','图文页已下载'); }
+      catch(e){ console.error(e); toast('生成失败：'+e.message); }
+    };
+  };
+  draw();
 }
 
 /* ---------- start ---------- */
