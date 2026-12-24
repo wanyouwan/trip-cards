@@ -281,6 +281,7 @@ function tripDist(t,today){
   return t0<a?a-t0:(t0>b?t0-b:0);
 }
 /* trips shown as rows on 行程: all when there are at most 3; otherwise the 3 nearest to today, kept in date order */
+let tripMoreOpen=false;
 function tripListSplit(){
   const all=tripsByDate();
   if(all.length<=3) return {shown:all, rest:[]};
@@ -513,19 +514,25 @@ async function renderTrip(){
   const ds=daysOf(id);
   const today=todayStr();
   const {shown,rest}=tripListSplit();
-  const restSel=rest.some(x=>x.id===id);
-  let html='<div class="triplist" id="tripList"><div class="tl-hd"><b>旅行列表</b><button class="btn warm sm" id="btnNewTrip">＋ 新建旅行</button></div><div class="tl-rows">';
-  for(const x of shown){
+  const restSel=rest.find(x=>x.id===id)||null;
+  const rowHTML=(x,extra)=>{
     const on=x.id===id;
     const cur=x.start && x.start<=today && today<=(x.end||x.start);
-    html+='<button class="tl-row'+(on?' on':'')+'" data-trip="'+x.id+'"'+(on?' aria-current="true"':'')+'><span class="tl-dot"></span><span class="tl-name">'+esc(x.name)+'</span>'+(cur?'<span class="tl-now">进行中</span>':'')+'<span class="tl-range">'+esc(shortRange(x))+'</span></button>';
-  }
+    return '<button class="tl-row'+(on?' on':'')+'" data-trip="'+x.id+'"'+(extra?' data-extra="1"':'')+(on?' aria-current="true"':'')+'><span class="tl-dot"></span><span class="tl-name">'+esc(x.name)+'</span>'+(cur?'<span class="tl-now">进行中</span>':'')+'<span class="tl-range">'+esc(shortRange(x))+'</span></button>';
+  };
+  let html='<div class="triplist" id="tripList"><div class="tl-hd"><b>旅行列表</b><button class="btn warm sm" id="btnNewTrip">＋ 新建旅行</button></div><div class="tl-rows">';
+  for(const x of shown) html+=rowHTML(x,false);
   html+='</div>';
   if(rest.length){
-    html+='<div class="tl-more'+(restSel?' picked':'')+'"><select id="tripMore" aria-label="更多行程">'+
-      '<option value=""'+(restSel?'':' selected')+'>更多行程（还有 '+rest.length+' 趟）</option>'+
-      rest.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===id?' selected':'')+'>'+esc(x.name)+'（'+esc(shortRange(x))+'）</option>').join('')+
-      '</select><span class="tl-caret" aria-hidden="true"></span></div>';
+    const curSel=restSel && restSel.start && restSel.start<=today && today<=(restSel.end||restSel.start);
+    html+='<div class="tl-more'+(tripMoreOpen?' open':'')+'" id="tripMore">'+
+      '<button class="tl-toggle'+(restSel?' on':'')+'" id="tripMoreBtn" aria-expanded="'+(tripMoreOpen?'true':'false')+'" aria-controls="tripExtra">'+
+      (restSel
+        ? '<span class="tl-dot"></span><span class="tl-name">'+esc(restSel.name)+'</span>'+(curSel?'<span class="tl-now">进行中</span>':'')+'<span class="tl-range">'+esc(shortRange(restSel))+'</span><span class="tl-cue">更多</span>'
+        : '<span class="tl-more-label">更多行程（还有 '+rest.length+' 趟）</span>')+
+      '<span class="tl-chev" aria-hidden="true"></span></button>'+
+      '<div class="tl-extra" id="tripExtra"'+(tripMoreOpen?'':' aria-hidden="true"')+'><div class="tl-extra-in"><div class="tl-rows">'+rest.map(x=>rowHTML(x,true)).join('')+'</div></div></div>'+
+      '</div>';
   }
   html+='</div>';
   const nSpots=D.spots.filter(s=>ds.some(d=>d.id===s.dayId)).length;
@@ -549,9 +556,19 @@ async function renderTrip(){
   if(ds.length) html+='<button class="btn warm block" id="btnAddDay2">＋ 添加一天</button>';
   $('#main').innerHTML=html;
   const m=$('#main');
-  m.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{ if(b.dataset.trip===id) return; setActiveTrip(b.dataset.trip); todayViewId=null; render(); });
-  const more=$('#tripMore');
-  if(more) more.onchange=()=>{ if(!more.value || more.value===id) return; setActiveTrip(more.value); todayViewId=null; render(); };
+  m.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{
+    const wasOpen=tripMoreOpen; tripMoreOpen=false;
+    if(b.dataset.trip===id){ if(wasOpen) render(); return; }
+    setActiveTrip(b.dataset.trip); todayViewId=null; render();
+  });
+  const moreBtn=$('#tripMoreBtn');
+  if(moreBtn) moreBtn.onclick=()=>{
+    tripMoreOpen=!tripMoreOpen;
+    const box=$('#tripMore'), ex=$('#tripExtra');
+    box.classList.toggle('open',tripMoreOpen);
+    moreBtn.setAttribute('aria-expanded',tripMoreOpen?'true':'false');
+    if(tripMoreOpen) ex.removeAttribute('aria-hidden'); else ex.setAttribute('aria-hidden','true');
+  };
   $('#btnNewTrip').onclick=()=>tripForm(null);
   $('#btnEditTrip').onclick=()=>tripForm(t);
   $('#btnText').onclick=()=>textExportSheet(id);

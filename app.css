@@ -184,7 +184,7 @@ html.kb .tabbar{display:none}
 .fp-spot .fp-ph img{width:calc(50% - 4px);max-width:170px}
 
 /* no double-tap zoom; two-finger pinch zoom still works */
-html,body,button,a,input,textarea,select,label,.tabbar,.card,.pill,.tl-row,.day,.spot,.track,.viewer,img{touch-action:manipulation}
+html,body,button,a,input,textarea,select,label,.tabbar,.card,.pill,.tl-row,.tl-toggle,.day,.spot,.track,.viewer,img{touch-action:manipulation}
 
 /* trip list on 行程 */
 .triplist{background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:8px;margin-bottom:12px}
@@ -250,13 +250,23 @@ select.t:focus{border-color:var(--teal)}
 .top .sbtn.on{background:var(--apr);border-color:var(--apr);color:#6a3d12}
 .top h1{font-size:23px}
 
-/* more trips dropdown under the 3 nearest rows */
-.tl-more{position:relative;margin-top:6px}
-.tl-more select{appearance:none;-webkit-appearance:none;display:block;width:100%;min-height:44px;border-radius:13px;border:1.5px dashed #e6c39c;background:#fffaf4;color:var(--muted);font-weight:700;font-size:14.5px;padding:8px 36px 8px 14px;outline:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-.tl-more select:focus{border-color:var(--teal)}
-.tl-caret{position:absolute;right:15px;top:50%;width:9px;height:9px;border-right:2.2px solid var(--muted);border-bottom:2.2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
-.tl-more.picked select{border:1.5px solid var(--teal);background:var(--teal-l);color:var(--teal-d);font-weight:800}
-.tl-more.picked .tl-caret{border-color:var(--teal-d)}
+/* more trips: custom expandable list under the 3 nearest rows, same rows as the list above */
+.tl-more{margin-top:6px}
+.tl-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 14px 8px 14px;border-radius:13px;border:1.5px dashed #e6c39c;background:#fffaf4;color:var(--muted);font-weight:700;font-size:14.5px;text-align:left}
+.tl-more-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-chev{flex:none;width:9px;height:9px;margin:0 3px 3px 4px;border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;transform:rotate(45deg);transition:transform .22s ease,margin .22s ease;opacity:.8}
+.tl-more.open .tl-chev{transform:rotate(-135deg);margin:5px 3px 0 4px}
+.tl-toggle.on{background:var(--teal);border:1.5px solid var(--teal);color:#fffaf3;box-shadow:0 4px 12px rgba(31,154,138,.22);padding-left:10px}
+.tl-toggle.on .tl-dot{background:var(--apr)}
+.tl-toggle.on .tl-name{color:#fffaf3;font-weight:800}
+.tl-toggle.on .tl-range{color:rgba(255,250,243,.92)}
+.tl-toggle.on .tl-now{background:#fffaf3;color:var(--teal-d)}
+.tl-cue{flex:none;font-size:11.5px;font-weight:800;border-radius:8px;padding:1px 6px;background:rgba(255,255,255,.22);color:#fffaf3}
+.tl-extra{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s ease}
+.tl-more.open .tl-extra{grid-template-rows:1fr}
+.tl-extra-in{overflow:hidden;min-height:0}
+.tl-more.open .tl-extra-in{max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.tl-extra .tl-rows{padding-top:4px}
 
 /* search box, used by the 行程 search sheet and the 履迹 search bar */
 .sr-box{position:relative;display:flex;align-items:center;gap:6px;margin-bottom:10px}
