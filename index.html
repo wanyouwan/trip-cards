@@ -321,7 +321,30 @@ function syncVV(){
   const h=vv?vv.height:window.innerHeight, top=vv?vv.offsetTop:0;
   document.documentElement.style.setProperty('--vvh', Math.round(h)+'px');
   document.documentElement.style.setProperty('--vvtop', Math.round(top)+'px');
+  revealFocusedField();
 }
+function revealFocusedField(){
+  const el=document.activeElement;
+  if(!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+  const sh=el.closest('.sheet');
+  if(!sh) return;
+  const acts=sh.querySelector(':scope > .acts');
+  const box=sh.getBoundingClientRect();
+  const field=el.getBoundingClientRect();
+  const label=el.previousElementSibling && el.previousElementSibling.tagName==='LABEL' ? el.previousElementSibling.getBoundingClientRect() : null;
+  const actsH=acts ? acts.getBoundingClientRect().height : 0;
+  const topLimit=box.top+8;
+  const bottomLimit=box.bottom-actsH-10;
+  const fieldTop=label ? Math.min(label.top, field.top) : field.top;
+  if(field.bottom>bottomLimit) sh.scrollTop += field.bottom-bottomLimit;
+  else if(fieldTop<topLimit) sh.scrollTop -= topLimit-fieldTop;
+}
+document.addEventListener('focusin', e=>{
+  if(!e.target || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  setTimeout(revealFocusedField, 60);
+  setTimeout(revealFocusedField, 320);
+  setTimeout(revealFocusedField, 600);
+});
 if(window.visualViewport){ visualViewport.addEventListener('resize',syncVV); visualViewport.addEventListener('scroll',syncVV); }
 window.addEventListener('resize',()=>{syncVV();syncTop();});
 window.addEventListener('orientationchange',()=>setTimeout(()=>{syncVV();syncTop();},200));
