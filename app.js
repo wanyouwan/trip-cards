@@ -388,7 +388,7 @@ async function spotListHTML(id){
   const ss=spotsOf(id);
   let html='';
   if(!ss.length){
-    html+='<div class="card empty"><div class="ico">📍</div><p>这一天还没有记录景点。<br>把去过的地方加进来，配上一两张照片，再写一句小贴士。</p></div>';
+    html+='<div class="card empty"><div class="ico">📍</div><p>这一天还没有记录景点。<br>把去过的地方加进来，配上几张照片（最多 6 张），再写一句小贴士。</p></div>';
   }
   for(let i=0;i<ss.length;i++){
     const s=ss[i];
@@ -675,7 +675,7 @@ function spotForm(dayId,s){
   const newBlobs=new Map();
   const sh=sheet('<h2>'+(edit?'编辑景点':'添加景点')+'</h2>'+
     '<label class="f">景点名称</label><input class="t" id="sName" maxlength="40" placeholder="例如：清水寺" value="'+esc(edit?s.name:'')+'">'+
-    '<label class="f kb-hide">照片（最多 2 张）</label><div class="pgrid" id="sPhotos"></div><div class="phint">手机照片会自动缩小保存，不用担心占空间。</div>'+
+    '<label class="f kb-hide">照片（最多 6 张）</label><div class="pgrid" id="sPhotos"></div><div class="phint">手机照片会自动缩小保存，不用担心占空间。</div>'+
     '<label class="f">简单记录（可不填）</label><textarea class="t" id="sNote" maxlength="300" placeholder="看到了什么、和谁一起、有什么感受">'+esc(edit?(s.note||''):'')+'</textarea>'+
     '<label class="f">旅行小贴士（可不填）</label><textarea class="t" id="sTip" maxlength="300" placeholder="例如：早上开门前去人少；门票要提前买">'+esc(edit?(s.tip||''):'')+'</textarea>'+
     '<div class="acts"><button class="btn ghost" id="sCancel">取消</button><button class="btn primary" id="sOk">保存</button></div>',false,true);
@@ -687,9 +687,9 @@ function spotForm(dayId,s){
       const u=w.isNew?w.url:await photoURL(w.pid);
       h+='<div class="pslot"><img src="'+u+'" alt=""><div class="pb"><button data-rep="'+i+'">更换</button><button data-rm="'+i+'">移除</button></div></div>';
     }
-    if(work.length<2) h+='<button class="padd" id="sAdd"><span>＋</span>添加照片</button>';
+    if(work.length<6) h+='<button class="padd" id="sAdd"><span>＋</span>添加照片</button>';
     g.innerHTML=h;
-    const add=$('#sAdd'); if(add) add.onclick=async()=>{ const o=await pickPhoto(); if(!o) return; if(work.length>=2) return; work.push({isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}); drawPhotos(); };
+    const add=$('#sAdd'); if(add) add.onclick=async()=>{ const o=await pickPhoto(); if(!o) return; if(work.length>=6) return; work.push({isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}); drawPhotos(); };
     g.querySelectorAll('[data-rep]').forEach(b=>b.onclick=async()=>{ const i=+b.dataset.rep; const o=await pickPhoto(); if(!o) return; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work[i]={isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}; drawPhotos(); });
     g.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.rm; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work.splice(i,1); drawPhotos(); });
   }
@@ -702,7 +702,7 @@ function spotForm(dayId,s){
     if(!name){ toast('请填写景点名称'); return; }
     const note=$('#sNote').value.trim(), tip=$('#sTip').value.trim();
     const ids=[];
-    for(const w of work.slice(0,2)){
+    for(const w of work.slice(0,6)){
       if(w.isNew){ const pid=uid(); await photoPut(pid,w.blob); ids.push(pid); }
       else ids.push(w.pid);
     }
@@ -775,7 +775,7 @@ async function exportCard(d){
     const b={it,y0:y};
     meas.font='700 40px '+FONT; b.name=wrapText(meas,it.s.name,textW); y+=b.name.length*54+6;
     if(it.s.note){ meas.font='30px '+FONT; b.note=wrapText(meas,it.s.note,textW); y+=b.note.length*44+8; }
-    if(it.imgs.length){ const pw=it.imgs.length===1?420:(textW-20)/2; b.pw=pw; b.ph=pw*0.75; y+=b.ph+18; }
+    if(it.imgs.length){ const n=it.imgs.length, cols=n>2?3:2; const pw=n===1?420:(textW-20*(cols-1))/cols; b.cols=cols; b.pw=pw; b.ph=pw*0.75; b.total=Math.ceil(n/cols)*(b.ph+20)-20; y+=b.total+18; }
     if(it.s.tip){ meas.font='30px '+FONT; b.tip=wrapText(meas,it.s.tip,textW-48); b.tipH=b.tip.length*44+70; y+=b.tipH+10; }
     y+=28; b.y1=y; y+=30; blocks.push(b);
   }
@@ -798,8 +798,8 @@ async function exportCard(d){
     for(const ln of b.name){ ctx.fillText(ln,textX,y+36); y+=54; } y+=6;
     if(b.note){ ctx.fillStyle='#4a2f22'; ctx.font='30px '+FONT; for(const ln of b.note){ ctx.fillText(ln,textX,y+30); y+=44; } y+=8; }
     if(it.imgs.length){
-      it.imgs.forEach((im,j)=>drawCover(ctx,im,textX+j*(b.pw+20),y,b.pw,b.ph,20));
-      y+=b.ph+18;
+      it.imgs.forEach((im,j)=>drawCover(ctx,im,textX+(j%b.cols)*(b.pw+20),y+Math.floor(j/b.cols)*(b.ph+20),b.pw,b.ph,20));
+      y+=b.total+18;
     }
     if(b.tip){
       ctx.fillStyle='#fff0dc'; rrect(ctx,textX,y,textW,b.tipH,20); ctx.fill();
@@ -1030,7 +1030,7 @@ function trackForm(tripId,k){
     '<label class="f">怎么坐车</label><textarea class="t" id="kTransit" maxlength="500" placeholder="路线、换乘、从哪个出口出、大概多久">'+esc(edit?(k.transit||''):'')+'</textarea>'+
     '<label class="f">怎么买票</label><textarea class="t" id="kTicket" maxlength="500" placeholder="官网还是窗口买、票价多少、要不要另外买基础票">'+esc(edit?(k.ticket||''):'')+'</textarea>'+
     '<label class="f">其他经验或避坑</label><textarea class="t" id="kNote" maxlength="500" placeholder="下次要注意什么">'+esc(edit?(k.note||''):'')+'</textarea>'+
-    '<label class="f kb-hide">照片（可不加，最多 2 张）</label><div class="pgrid" id="kPhotos"></div><div class="phint">例如车票、站台指示牌、入口的照片。</div>'+
+    '<label class="f kb-hide">照片（可不加，最多 6 张）</label><div class="pgrid" id="kPhotos"></div><div class="phint">例如车票、站台指示牌、入口的照片。</div>'+
     '<div class="acts"><button class="btn ghost" id="kCancel">取消</button><button class="btn primary" id="kOk">保存</button></div>',false,true);
   const cats=$('#kCats');
   cats.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ cat=b.dataset.cat; cats.querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b)); });
@@ -1042,9 +1042,9 @@ function trackForm(tripId,k){
       const u=w.isNew?w.url:await photoURL(w.pid);
       h+='<div class="pslot"><img src="'+u+'" alt=""><div class="pb"><button data-rep="'+i+'">更换</button><button data-rm="'+i+'">移除</button></div></div>';
     }
-    if(work.length<2) h+='<button class="padd" id="kAdd"><span>＋</span>添加照片</button>';
+    if(work.length<6) h+='<button class="padd" id="kAdd"><span>＋</span>添加照片</button>';
     g.innerHTML=h;
-    const add=$('#kAdd'); if(add) add.onclick=async()=>{ const o=await pickPhoto(); if(!o) return; if(work.length>=2) return; work.push({isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}); drawPhotos(); };
+    const add=$('#kAdd'); if(add) add.onclick=async()=>{ const o=await pickPhoto(); if(!o) return; if(work.length>=6) return; work.push({isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}); drawPhotos(); };
     g.querySelectorAll('[data-rep]').forEach(b=>b.onclick=async()=>{ const i=+b.dataset.rep; const o=await pickPhoto(); if(!o) return; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work[i]={isNew:true,blob:o.blob,url:URL.createObjectURL(o.blob)}; drawPhotos(); });
     g.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.rm; const old=work[i]; if(old.isNew) URL.revokeObjectURL(old.url); work.splice(i,1); drawPhotos(); });
   }
@@ -1056,7 +1056,7 @@ function trackForm(tripId,k){
     const transit=$('#kTransit').value.trim(), ticket=$('#kTicket').value.trim(), note=$('#kNote').value.trim();
     if(!title && !transit && !ticket && !note){ toast('请至少填写标题或一项内容'); return; }
     const ids=[];
-    for(const w of work.slice(0,2)){
+    for(const w of work.slice(0,6)){
       if(w.isNew){ const pid=uid(); await photoPut(pid,w.blob); ids.push(pid); }
       else ids.push(w.pid);
     }
@@ -1155,7 +1155,7 @@ async function doImport(obj,mode){
       if(!dayMap[s.dayId]) continue;
       const ns={...s,dayId:dayMap[s.dayId],photos:[]};
       if(spotOf(ns.id)) ns.id=uid();
-      for(const p of (s.photos||[]).slice(0,2)){
+      for(const p of (s.photos||[]).slice(0,6)){
         if(!photos[p]) continue;
         const np=uid(); await photoPut(np,await dataURLToBlob(photos[p])); ns.photos.push(np);
       }
@@ -1165,7 +1165,7 @@ async function doImport(obj,mode){
       if(!tripMap[k.tripId]) continue;
       const nk={...k,tripId:tripMap[k.tripId],photos:[]};
       if(trackOf(nk.id)) nk.id=uid();
-      for(const p of (k.photos||[]).slice(0,2)){
+      for(const p of (k.photos||[]).slice(0,6)){
         if(!photos[p]) continue;
         const np=uid(); await photoPut(np,await dataURLToBlob(photos[p])); nk.photos.push(np);
       }
@@ -1266,7 +1266,7 @@ async function buildTripHTML(tripId){
     '.day{margin-bottom:18px}.dh{display:inline-block;background:#ffc98a;color:#6a3d12;font-weight:800;border-radius:12px;padding:3px 12px;margin:0 0 8px 2px;font-size:17px}\n'+
     '.it{background:#fffdf9;border-radius:18px;padding:14px 16px;margin-bottom:10px;box-shadow:0 1px 2px rgba(170,110,60,.07),0 6px 18px rgba(170,110,60,.10)}\n'+
     '.it h3{margin:0 0 4px;font-size:18px}.it p{margin:4px 0;word-break:break-word}\n'+
-    '.ph{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ph img{width:calc(50% - 4px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}\n'+
+    '.ph{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}.ph img{width:100%;min-width:0;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}.ph:has(>img:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}\n'+
     '.tip{margin-top:10px;background:#fff0dc;border-radius:12px;padding:8px 11px;font-size:14.5px}.tip b{display:block;color:#b8652a;font-size:12.5px}\n'+
     '.tk{border-left:4px solid #1f9a8a}.cat{display:inline-block;background:#dcf3ee;color:#157a6d;font-size:12px;font-weight:700;border-radius:8px;padding:1px 8px;margin-bottom:4px}\n'+
     '.sec{margin-top:8px}.sec b{display:block;font-size:12.5px;color:#157a6d}.sec.ticket b{color:#b8652a}.sec p{margin:0}\n'+

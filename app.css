@@ -63,8 +63,8 @@ main{padding:14px 14px 0}
 .spot .idx{width:26px;height:26px;border-radius:50%;background:var(--apr);color:#6a3d12;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
 .spot h3{margin:0;font-size:17px;font-weight:800;flex:1;word-break:break-word}
 .spot .note{margin:6px 0 0 34px;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
-.spot .photos{display:flex;gap:8px;margin:10px 0 0 34px}
-.spot .photos img{width:calc(50% - 4px);max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.spot .photos{display:grid;grid-template-columns:repeat(2,minmax(0,170px));gap:8px;margin:10px 0 0 34px}
+.spot .photos img{width:100%;min-width:0;max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
 .spot .tip{margin:10px 0 0 34px;background:var(--apr-l);border-radius:12px;padding:8px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .spot .tip b{color:#b8652a;font-size:12.5px;display:block;margin-bottom:2px;letter-spacing:.04em}
 .spot .ops{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
@@ -77,12 +77,12 @@ textarea.t{min-height:76px;resize:vertical}
 .two{display:flex;gap:10px}
 .two>div{flex:1;min-width:0}
 
-.pgrid{display:flex;gap:10px}
-.pslot{position:relative;width:calc(50% - 5px);aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--teal-l)}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pslot{position:relative;width:100%;min-width:0;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--teal-l)}
 .pslot img{width:100%;height:100%;object-fit:cover;display:block}
 .pslot .pb{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1px;background:rgba(74,47,34,.0)}
 .pslot .pb button{flex:1;height:38px;background:rgba(21,122,109,.82);color:#fffaf3;font-size:12.5px;font-weight:700}
-.padd{width:calc(50% - 5px);aspect-ratio:4/3;border-radius:14px;border:2px dashed #8fd0c4;background:var(--teal-l);color:var(--teal-d);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:13.5px}
+.padd{width:100%;min-width:0;aspect-ratio:4/3;border-radius:14px;border:2px dashed #8fd0c4;background:var(--teal-l);color:var(--teal-d);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:13.5px}
 .padd span{font-size:28px;line-height:1;font-weight:400}
 .phint{font-size:12.5px;color:var(--muted);margin-top:6px}
 html.kb .modal .sheet .pgrid,html.kb .modal .sheet .phint,html.kb .modal .sheet label[for="sPhotos"],html.kb .modal .sheet .kb-hide{display:none}
@@ -129,8 +129,8 @@ html.kb .modal .sheet textarea.t{min-height:58px}
 .dcard .cs h3{margin:0;font-size:17px;font-weight:800;display:flex;gap:8px;align-items:center}
 .dcard .cs h3 i{font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--coral);color:#fffaf3;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .dcard .cs .note{margin:4px 0 0 32px;font-size:14.5px;white-space:pre-wrap}
-.dcard .cs .ph{display:flex;gap:8px;margin:8px 0 0 32px}
-.dcard .cs .ph img{width:calc(50% - 4px);aspect-ratio:4/3;object-fit:cover;border-radius:12px}
+.dcard .cs .ph{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 0 32px}
+.dcard .cs .ph img{width:100%;min-width:0;aspect-ratio:4/3;object-fit:cover;border-radius:12px}
 .dcard .cs .tip{margin:8px 0 0 32px;background:var(--apr-l);border-radius:12px;padding:7px 10px;font-size:14px;white-space:pre-wrap}
 .dcard .cs .tip b{color:#b8652a;font-size:12.5px;margin-right:6px}
 .dcard .cf{background:var(--apr-l);color:#8a5520;text-align:center;font-size:12.5px;padding:8px}
@@ -178,7 +178,7 @@ html.kb .tabbar{display:none}
 .fp-spot .fp-ph{margin-left:0}
 .fp-spot .tip{margin-left:0}
 .fp-name{font-weight:800;font-size:15.5px;margin-bottom:8px}
-.fp-photos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fp-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .fp-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
 .fp-spot .tip b{display:block;margin-bottom:2px;letter-spacing:.04em}
 .fp-spot .fp-ph img{width:calc(50% - 4px);max-width:170px}
@@ -226,8 +226,8 @@ html,body,button,a,input,textarea,select,label,.tabbar,.card,.pill,.tl-row,.tl-t
 .tk-sec.ticket{background:var(--apr-l)}
 .tk-sec.ticket b{color:#b8652a}
 .tk-sec div{font-size:14.5px;white-space:pre-wrap;word-break:break-word}
-.track .tk-ph{display:flex;gap:8px;margin:10px 0 0}
-.track .tk-ph img{width:calc(50% - 4px);max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.track .tk-ph{display:grid;grid-template-columns:repeat(2,minmax(0,170px));gap:8px;margin:10px 0 0}
+.track .tk-ph img{width:100%;min-width:0;max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:12px;cursor:zoom-in}
 .track .ops{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
 .catpick{margin-bottom:0}
 .catpick .pill{height:36px}
@@ -307,3 +307,11 @@ mark{background:#ffe1a8;color:inherit;border-radius:3px;padding:0 1px}
 .track.other{border-left:4px solid var(--apr)}
 .tk-from{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:800;color:var(--muted);margin-bottom:6px}
 .tk-from span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* three or more photos: three columns, so six photos fit in two rows */
+.spot .photos:has(>img:nth-child(3)),.track .tk-ph:has(>img:nth-child(3)),.dcard .cs .ph:has(>img:nth-child(3)),.fp-photos:has(>img:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.spot .photos:has(>img:nth-child(3)) img,.track .tk-ph:has(>img:nth-child(3)) img,.dcard .cs .ph:has(>img:nth-child(3)) img,.fp-photos:has(>img:nth-child(3)) img{aspect-ratio:1/1;border-radius:10px;max-width:none}
+.pgrid:has(>.pslot:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pgrid:has(>.pslot:nth-child(3)) .pslot,.pgrid:has(>.pslot:nth-child(3)) .padd{aspect-ratio:3/4;border-radius:10px}
+.pgrid:has(>.pslot:nth-child(3)) .pslot .pb button{height:34px;font-size:12px;padding:0}
+.pgrid:has(>.pslot:nth-child(3)) .padd{font-size:12.5px;padding:0}
