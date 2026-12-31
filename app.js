@@ -572,8 +572,18 @@ function nearestDay(tripId){
   for(const d of ds){ if(!d.date) continue; const diff=Math.abs(parseD(d.date).getTime()-t0); if(diff<bd){ bd=diff; best=d; } }
   return best||ds[0];
 }
-async function renderToday(){
+/* 今天页优先显示包含今天的那趟旅行。过去的旅行（如中亚）在行程页点开后会成为当前旅行，
+   但不应该让今天页的下一站变成过去行程的项目。当前旅行包含今天时照旧显示它。 */
+function todayTrip(){
   const t=activeTrip();
+  const today=todayStr();
+  const covers=x=>x.start && x.start<=today && today<=(x.end||x.start);
+  if(t && covers(t)) return t;
+  const covering=D.trips.filter(covers).sort((a,b)=>(b.created||0)-(a.created||0));
+  return covering[0]||t;
+}
+async function renderToday(){
+  const t=todayTrip();
   const m=$('#main');
   if(!t){
     setTop({title:'今天',sub:fmtD(todayStr())});
