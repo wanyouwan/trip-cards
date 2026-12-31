@@ -345,3 +345,7 @@ mark{background:#ffe1a8;color:inherit;border-radius:3px;padding:0 1px}
 .spot.plan.pd{opacity:.68}
 .spot.plan.pd .idx{background:#3aa874;color:#fff}
 .spot.plan.pnext{outline:3px solid var(--apr)}
+/* 长标题完整显示，“今天”标签不换行 */
+.daybar .db-day{display:block;font-size:16px;line-height:1.45;text-wrap:balance}
+.daybar .db-today{display:inline-block;white-space:nowrap;margin-left:6px;vertical-align:middle;line-height:1.4}
+body[data-page="day"] .top h1{white-space:normal;overflow:visible;font-size:20px;letter-spacing:.02em;line-height:1.3;text-wrap:balance}
