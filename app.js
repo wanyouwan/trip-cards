@@ -424,7 +424,7 @@ function applyPlans(){
       if(skip.days.includes(dk)) continue;
       let d=D.days.find(x=>x.tripId===t.id && x.date===pd.date);
       if(!d){ d={id:uid(),tripId:t.id,date:pd.date,title:pd.title||'',planKey:dk}; D.days.push(d); changed=true; }
-      else if(d.planKey!==dk){ d.planKey=dk; changed=true; }
+      else if(d.planKey!==dk){ if(dk==='japan-2026-winter/2027-01-01' && !d.title && pd.title) d.title=pd.title; d.planKey=dk; changed=true; }
       const mine=spotsOf(d.id);
       const used=new Set();
       const planSpots=[];
