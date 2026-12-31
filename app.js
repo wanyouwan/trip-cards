@@ -66,19 +66,20 @@ async function photoClear(){
  data = { trips:[{id,name,start,end,created}], days:[{id,tripId,date,title}], spots:[{id,dayId,name,note,tip,photos:[pid]}], tracks:[{id,tripId,date,title,category,transit,ticket,note,photos:[pid],created}] }
  tracks is optional: older data without it is treated as [].
 */
-let D={trips:[],days:[],spots:[],tracks:[]};
+let D={trips:[],days:[],spots:[],tracks:[],planSkip:{trips:[],days:[],items:[]}};
+function normSkip(x){ x=x&&typeof x==='object'?x:{}; return {trips:Array.isArray(x.trips)?x.trips:[],days:Array.isArray(x.days)?x.days:[],items:Array.isArray(x.items)?x.items:[]}; }
 const TRACK_CATS=['交通','买票','住宿','避坑','其他'];
 function normTracks(a){ return Array.isArray(a)?a.filter(x=>x&&typeof x==='object').map(x=>({...x,photos:Array.isArray(x.photos)?x.photos:[],category:TRACK_CATS.includes(x.category)?x.category:(x.category||'其他')})):[] ; }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const MIRROR='trip-cards-data';
 function readMirror(){
-  try{ const d=JSON.parse(localStorage.getItem(MIRROR)||'null'); if(d&&Array.isArray(d.trips)) return {trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks)}; }catch(e){}
+  try{ const d=JSON.parse(localStorage.getItem(MIRROR)||'null'); if(d&&Array.isArray(d.trips)) return {trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks),planSkip:normSkip(d.planSkip)}; }catch(e){}
   return null;
 }
 function writeMirror(){
   try{ localStorage.setItem(MIRROR, JSON.stringify(D)); }catch(e){}
 }
-function useData(d){ D={trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks)}; }
+function useData(d){ D={trips:d.trips||[],days:d.days||[],spots:d.spots||[],tracks:normTracks(d.tracks),planSkip:normSkip(d.planSkip)}; }
 let loadFailed=false;
 async function load(){
   loadFailed=false;
@@ -383,18 +384,149 @@ async function render(){
   finally{ const m=takeToast(); if(m) toast(m); }
 }
 
+
+/* ---------- 行程计划与打卡 ----------
+ 计划内容放在 plans.js（window.TRIP_CARDS_PLANS）。每次打开时把计划补进已有记录：
+ 只新增缺少的旅行、日期和计划项目；已有的景点、照片、记录、打卡一律不动。
+ 计划项目就是当天的一个景点，所以打卡后仍可加照片、记录和小贴士。
+ 打卡时间存在景点的 doneAt 上，随记录一起存进 IndexedDB 和 localStorage 镜像，也会进备份。
+ 用户删掉的计划旅行、日期或项目记在 planSkip 里，之后不会被重新加回来。 */
+function plans(){ return Array.isArray(window.TRIP_CARDS_PLANS)?window.TRIP_CARDS_PLANS:[]; }
+function planKeyOfDay(d){ return d && d.planKey || ''; }
+function findPlanTrip(pl){
+  let t=D.trips.find(x=>x.planId===pl.id);
+  if(t) return t;
+  const pd=(pl.days||[]).map(x=>x.date).filter(Boolean);
+  const covers=x=>x.start && pd.some(dt=>x.start<=dt && dt<=(x.end||x.start));
+  t=D.trips.find(x=>x.start===pl.start && (x.end||x.start)===(pl.end||pl.start));
+  if(t) return t;
+  const inRange=D.trips.filter(covers);
+  return inRange.find(x=>/日本/.test(x.name||'')) || inRange[0] || null;
+}
+function normName(s){ return String(s||'').replace(/[\s（）()·、，,]/g,'').toLowerCase(); }
+function matchPlanItem(spots,it,used){
+  const keys=[it.name,it.jp].concat(it.alias||[]).map(normName).filter(k=>k.length>=2);
+  return spots.find(s=>!used.has(s.id) && !s.planItem && keys.some(k=>{ const n=normName(s.name); return n===k || n.includes(k); }));
+}
+function applyPlans(){
+  if(loadFailed) return false;
+  let changed=false;
+  const skip=D.planSkip||(D.planSkip=normSkip(null));
+  for(const pl of plans()){
+    if(skip.trips.includes(pl.id)) continue;
+    let t=findPlanTrip(pl);
+    if(!t){
+      t={id:uid(),name:pl.name,start:pl.start||'',end:pl.end||'',created:Date.now(),planId:pl.id};
+      D.trips.push(t); changed=true;
+    }else if(t.planId!==pl.id){ t.planId=pl.id; changed=true; }
+    for(const pd of (pl.days||[])){
+      const dk=pl.id+'/'+pd.date;
+      if(skip.days.includes(dk)) continue;
+      let d=D.days.find(x=>x.tripId===t.id && x.date===pd.date);
+      if(!d){ d={id:uid(),tripId:t.id,date:pd.date,title:pd.title||'',planKey:dk}; D.days.push(d); changed=true; }
+      else if(d.planKey!==dk){ d.planKey=dk; changed=true; }
+      const mine=spotsOf(d.id);
+      const used=new Set();
+      const planSpots=[];
+      for(const it of (pd.items||[])){
+        const ik=dk+'/'+it.id;
+        let s=mine.find(x=>x.planItem===it.id);
+        if(!s && skip.items.includes(ik)) continue;
+        if(!s){
+          s=matchPlanItem(mine,it,used);
+          if(s){ s.planItem=it.id; changed=true; }
+        }
+        if(!s){
+          s={id:uid(),dayId:d.id,name:it.name,note:'',tip:'',photos:[],planItem:it.id};
+          D.spots.push(s); mine.push(s); changed=true;
+        }
+        used.add(s.id);
+        // 计划文字每次从 plans.js 同步，用户自己写的名称、记录、小贴士、照片和打卡不动
+        const info={time:it.time||'',jp:it.jp||'',go:it.go||'',fee:it.fee||'',ptip:it.tip||'',planName:it.name};
+        for(const k in info){ if(s[k]!==info[k]){ s[k]=info[k]; changed=true; } }
+        planSpots.push(s);
+      }
+      // 顺序：计划项目按计划顺序在前，用户另外加的景点保持原顺序排在后面
+      const others=D.spots.filter(x=>x.dayId===d.id && !planSpots.includes(x));
+      const ordered=planSpots.concat(others);
+      const before=D.spots.filter(x=>x.dayId===d.id);
+      if(ordered.some((x,i)=>x!==before[i])){
+        let j=0; D.spots=D.spots.map(x=>x.dayId===d.id?ordered[j++]:x); changed=true;
+      }
+    }
+  }
+  return changed;
+}
+function planItemsOfDay(dayId){ return spotsOf(dayId).filter(s=>s.planItem); }
+function fmtTime(ts){ const d=new Date(ts); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function planDetailHTML(s){
+  return '<div class="pinfo">'+
+    (s.go?'<div class="pl go"><b>怎么去</b>'+esc(s.go)+'</div>':'')+
+    (s.fee?'<div class="pl fee"><b>门票和费用</b>'+esc(s.fee)+'</div>':'')+
+    (s.ptip?'<div class="pl pt"><b>要点</b>'+esc(s.ptip)+'</div>':'')+
+    '</div>';
+}
+function nextStopHTML(dayId){
+  const items=planItemsOfDay(dayId);
+  if(!items.length) return '';
+  const done=items.filter(s=>s.doneAt).length;
+  const n=items.find(s=>!s.doneAt);
+  const prog='<div class="pprog"><span>已打卡 '+done+' / '+items.length+'</span><div class="bar"><i style="width:'+Math.round(done*100/items.length)+'%"></i></div></div>';
+  if(!n) return '<section class="next done" id="nextStop"><div class="ntag">今天完成</div><div class="ndone">今天计划的 '+items.length+' 项都已打卡。</div>'+prog+'</section>';
+  const idx=items.indexOf(n)+1;
+  return '<section class="next" id="nextStop"><div class="ntag">下一站 · 第 '+idx+' 项</div>'+
+    '<div class="ntime">建议时间 '+esc(n.time||'')+'</div>'+
+    '<h2>'+esc(n.name)+(n.jp && n.jp!==n.name?'<small>'+esc(n.jp)+'</small>':'')+'</h2>'+
+    planDetailHTML(n)+
+    '<button class="btn check big" data-check="'+n.id+'">到了，打卡</button>'+prog+'</section>';
+}
+function bindPlanButtons(root){
+  root.querySelectorAll('[data-check]').forEach(b=>b.onclick=async()=>{
+    const s=spotOf(b.dataset.check); if(!s) return;
+    s.doneAt=Date.now();
+    try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; }
+    render();
+  });
+  root.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{
+    const s=spotOf(b.dataset.undo); if(!s) return;
+    delete s.doneAt;
+    try{ await save(); }catch(e){ toast('保存失败，请再试一次'); return; }
+    render();
+  });
+}
+
 /* ---------- shared: spot list of one day (used by 今天 and day.html) ---------- */
 async function spotListHTML(id){
   const ss=spotsOf(id);
+  const hasPlan=ss.some(s=>s.planItem);
+  const nextId=hasPlan ? (ss.find(s=>s.planItem && !s.doneAt)||{}).id : null;
   let html='';
   if(!ss.length){
     html+='<div class="card empty"><div class="ico">📍</div><p>这一天还没有记录景点。<br>把去过的地方加进来，配上几张照片（最多 6 张），再写一句小贴士。</p></div>';
   }
+  if(hasPlan) html+='<h3 class="psec">当天计划</h3>';
+  let extraHead=false, extraNo=0;
   for(let i=0;i<ss.length;i++){
     const s=ss[i];
     let ph='';
     for(const p of (s.photos||[])){ const u=await photoURL(p); if(u) ph+='<img src="'+u+'" data-view="'+p+'" alt="">'; }
-    html+='<div class="card spot"><div class="hd"><span class="idx">'+(i+1)+'</span><h3>'+esc(s.name)+'</h3></div>'+
+    if(s.planItem){
+      const no=ss.slice(0,i+1).filter(x=>x.planItem).length;
+      html+='<div class="card spot plan'+(s.doneAt?' pd':'')+(s.id===nextId?' pnext':'')+'" data-plan="'+esc(s.planItem)+'">'+
+        '<div class="hd"><span class="idx">'+(s.doneAt?'✓':no)+'</span><div class="ptitle"><div class="ptime">建议时间 '+esc(s.time||'')+'</div><h3>'+esc(s.name)+(s.jp && s.jp!==s.name?'<small>'+esc(s.jp)+'</small>':'')+'</h3>'+
+        (s.doneAt?'<div class="pdone">已完成 '+fmtTime(s.doneAt)+'</div>':'')+'</div>'+
+        (s.doneAt?'<button class="btn ghost sm pbtn" data-undo="'+s.id+'">撤销</button>':'<button class="btn check sm pbtn" data-check="'+s.id+'">打卡</button>')+
+        '</div>'+
+        planDetailHTML(s)+
+        (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
+        (ph?'<div class="photos">'+ph+'</div>':'')+
+        (s.tip?'<div class="tip"><b>旅行小贴士</b>'+esc(s.tip)+'</div>':'')+
+        '<div class="ops"><button class="btn ghost sm" data-editspot="'+s.id+'">照片和记录</button><button class="btn danger sm" data-delspot="'+s.id+'">删除</button></div></div>';
+      continue;
+    }
+    if(hasPlan && !extraHead){ html+='<h3 class="psec">另外记录的景点</h3>'; extraHead=true; }
+    extraNo++;
+    html+='<div class="card spot"><div class="hd"><span class="idx">'+(hasPlan?extraNo:i+1)+'</span><h3>'+esc(s.name)+'</h3></div>'+
       (s.note?'<div class="note">'+esc(s.note)+'</div>':'')+
       (ph?'<div class="photos">'+ph+'</div>':'')+
       (s.tip?'<div class="tip"><b>旅行小贴士</b>'+esc(s.tip)+'</div>':'')+
@@ -406,6 +538,7 @@ async function spotListHTML(id){
 }
 function bindSpotList(id){
   const m=$('#main');
+  bindPlanButtons(m);
   $('#btnAddSpot').onclick=()=>spotForm(id,null);
   const bc=$('#btnCard'); if(bc) bc.onclick=()=>goTo(cardURL(id));
   m.querySelectorAll('[data-editspot]').forEach(b=>b.onclick=()=>spotForm(id,spotOf(b.dataset.editspot)));
@@ -463,8 +596,9 @@ async function renderToday(){
     '<button class="db-btn" id="dbNext" aria-label="后一天"'+(idx>=ds.length-1?' disabled':'')+'>›</button>'+
     '</div>'+
     (!isToday && ds.some(x=>x.date===todayStr())?'<div class="db-jump"><button id="dbToday">回到今天</button></div>':'');
-  m.innerHTML=bar+await spotListHTML(d.id);
+  m.innerHTML=bar+nextStopHTML(d.id)+await spotListHTML(d.id);
   bindSpotList(d.id);
+  bindPlanButtons(m);
   const go=k=>{ const nd=ds[idx+k]; if(nd){ todayViewId=nd.id; todayViewTrip=t.id; render(); window.scrollTo(0,0); } };
   $('#dbPrev').onclick=()=>go(-1);
   $('#dbNext').onclick=()=>go(1);
@@ -586,6 +720,7 @@ async function renderTrip(){
     const nt=tracksOf(id).length;
     const ok=await confirmBox('删除「'+t.name+'」？','这趟旅行的所有天数、景点、照片'+(nt?'和 '+nt+' 条履迹':'')+'都会一起删除，删了不能恢复。');
     if(!ok) return;
+    const tt=tripOf(id); if(tt&&tt.planId&&!D.planSkip.trips.includes(tt.planId)) D.planSkip.trips.push(tt.planId);
     for(const d of daysOf(id)) await deleteDay(d.id);
     for(const k of tracksOf(id)) await deleteTrack(k.id);
     D.trips=D.trips.filter(x=>x.id!==id);
@@ -596,11 +731,13 @@ async function renderTrip(){
   };
 }
 async function deleteDay(dayId){
+  const dd=dayOf(dayId); if(dd&&dd.planKey&&!D.planSkip.days.includes(dd.planKey)) D.planSkip.days.push(dd.planKey);
   for(const s of spotsOf(dayId)) await deleteSpot(s.id);
   D.days=D.days.filter(d=>d.id!==dayId);
 }
 async function deleteSpot(spotId){
   const s=spotOf(spotId); if(!s) return;
+  if(s.planItem){ const d=dayOf(s.dayId); if(d&&d.planKey){ const k=d.planKey+'/'+s.planItem; if(!D.planSkip.items.includes(k)) D.planSkip.items.push(k); } }
   for(const p of (s.photos||[])){ await photoDel(p); if(urlCache.has(p)){URL.revokeObjectURL(urlCache.get(p)); urlCache.delete(p);} }
   D.spots=D.spots.filter(x=>x.id!==spotId);
 }
@@ -1136,7 +1273,7 @@ async function doImport(obj,mode){
     const src=obj.data, photos=obj.photos||{};
     if(mode==='replace'){
       await photoClear(); for(const u of urlCache.values()) URL.revokeObjectURL(u); urlCache.clear();
-      D={trips:[],days:[],spots:[],tracks:[]};
+      D={trips:[],days:[],spots:[],tracks:[],planSkip:normSkip(null)};
     }
     if(!Array.isArray(D.tracks)) D.tracks=[];
     const tripMap={}, dayMap={}, phMap={};
@@ -1171,6 +1308,7 @@ async function doImport(obj,mode){
       }
       D.tracks.push(nk);
     }
+    try{ applyPlans(); }catch(e){ console.error(e); }
     await save(); closeModal(); toastAfter('导入完成'); location.replace(HOME);
   }catch(e){ console.error(e); toast('导入失败：'+e.message); }
 }
@@ -1312,6 +1450,7 @@ async function refresh(){
   if(refreshing) return refreshing;
   refreshing=(async()=>{
     try{ await load(); }catch(e){ console.error(e); }
+    try{ if(applyPlans()) await save(); }catch(e){ console.error(e); }
     await render();
   })();
   try{ await refreshing; } finally { refreshing=null; }
@@ -1325,6 +1464,7 @@ window.addEventListener('pageshow',e=>{
 });
 (async()=>{
   try{ await load(); }catch(e){ console.error(e); }
+  try{ if(applyPlans()) await save(); }catch(e){ console.error(e); }
   await render();
   booted=true;
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

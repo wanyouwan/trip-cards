@@ -315,3 +315,33 @@ mark{background:#ffe1a8;color:inherit;border-radius:3px;padding:0 1px}
 .pgrid:has(>.pslot:nth-child(3)) .pslot,.pgrid:has(>.pslot:nth-child(3)) .padd{aspect-ratio:3/4;border-radius:10px}
 .pgrid:has(>.pslot:nth-child(3)) .pslot .pb button{height:34px;font-size:12px;padding:0}
 .pgrid:has(>.pslot:nth-child(3)) .padd{font-size:12.5px;padding:0}
+
+/* 行程计划与打卡 */
+.next{background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:14px 14px 12px;margin-bottom:12px;border-top:6px solid var(--coral)}
+.next .ntag{display:inline-block;background:var(--coral);color:#fffaf3;font-weight:800;font-size:13.5px;border-radius:10px;padding:3px 10px}
+.next .ntime{margin-top:8px;color:#b8552f;font-weight:700;font-size:15px}
+.next h2{margin:2px 0 6px;font-size:24px;line-height:1.3}
+.next h2 small,.spot.plan h3 small{display:block;font-size:15px;font-weight:500;color:var(--muted)}
+.next.done{border-top-color:#3aa874;background:#eef8f1}
+.next.done .ntag{background:#3aa874}
+.next .ndone{margin-top:8px;font-size:17px;font-weight:700;color:#237a52}
+.pinfo{margin-top:8px}
+.pinfo .pl{margin-top:6px;padding:8px 11px;border-radius:12px;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.pinfo .pl b{display:block;font-size:12.5px;margin-bottom:1px;letter-spacing:.04em}
+.pinfo .go{background:#fff0dc}.pinfo .go b{color:#b8652a}
+.pinfo .fee{background:#fde8dc}.pinfo .fee b{color:#b8502f}
+.pinfo .pt{background:var(--teal-l)}.pinfo .pt b{color:var(--teal-d)}
+.btn.check{background:var(--teal);color:#fffaf3}
+.btn.check.big{display:flex;width:100%;height:56px;border-radius:16px;font-size:20px;margin-top:12px}
+.pprog{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13.5px;color:var(--muted)}
+.pprog .bar{flex:1;height:8px;border-radius:5px;background:#f3dfc9;overflow:hidden}
+.pprog .bar i{display:block;height:100%;background:#3aa874;border-radius:5px}
+.psec{margin:16px 4px 8px;font-size:16px;color:var(--teal-d)}
+.spot.plan .hd{align-items:center;gap:10px}
+.spot.plan .ptitle{flex:1;min-width:0}
+.spot.plan .ptime{font-size:13px;color:var(--muted)}
+.spot.plan .pbtn{flex:none;min-width:68px;height:44px;border-radius:14px;font-size:15px}
+.spot.plan .pdone{font-size:13.5px;color:#237a52;font-weight:700}
+.spot.plan.pd{opacity:.68}
+.spot.plan.pd .idx{background:#3aa874;color:#fff}
+.spot.plan.pnext{outline:3px solid var(--apr)}

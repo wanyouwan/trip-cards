@@ -1,5 +1,5 @@
-const CACHE='trip-v8';
-const ASSETS=['./','index.html','trip.html','day.html','card.html','footprints.html','backup.html','app.css','app.js','manifest.json','icon-180.png','icon-192.png','icon-512.png'];
+const CACHE='trip-v9';
+const ASSETS=['./','index.html','trip.html','day.html','card.html','footprints.html','backup.html','app.css','app.js','plans.js','manifest.json','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.all(ASSETS.map(u=>fetch(new Request(u,{cache:'reload'})).then(r=>{if(r.ok)return c.put(u,r);})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 function put(req,res){if(res.ok){const cp=res.clone();const u=new URL(req.url);u.search='';u.hash='';caches.open(CACHE).then(c=>c.put(u.href,cp));}}
